@@ -3515,6 +3515,7 @@ class KeuanganController extends Controller
       'agen_id' => 'nullable|integer',
       'search' => 'nullable|string|max:' . self::SEARCH_MAX_LENGTH,
       'offset' => 'nullable|integer|min:0',
+      'after_id' => 'nullable|integer|min:0',
       'limit' => 'nullable|integer|min:1|max:25',
     ]);
 
@@ -3524,7 +3525,8 @@ class KeuanganController extends Controller
     $agenId = isset($validated['agen_id']) ? (int) $validated['agen_id'] : null;
     $search = $validated['search'] ?? null;
     $offset = (int) ($validated['offset'] ?? 0);
-    $limit = (int) ($validated['limit'] ?? 10);
+    $afterId = isset($validated['after_id']) ? (int) $validated['after_id'] : null;
+    $limit = (int) ($validated['limit'] ?? 5);
 
     $today = Carbon::today();
     $activeStatuses = ['sent', 'pending', 'todo', 'delivered', 'read'];
@@ -3572,11 +3574,16 @@ class KeuanganController extends Controller
       ], 422);
     }
 
-    $customersBatch = (clone $eligibleCustomerQuery)
-      ->orderBy('id', 'asc')
-      ->skip($offset)
-      ->take($limit)
-      ->get();
+    $batchQuery = (clone $eligibleCustomerQuery)->orderBy('id', 'asc');
+    if ($afterId !== null) {
+      $batchQuery->where('id', '>', $afterId);
+    } else {
+      $batchQuery->skip($offset);
+    }
+
+    $fetchedCustomers = $batchQuery->take($limit + 1)->get();
+    $hasMore = $fetchedCustomers->count() > $limit;
+    $customersBatch = $fetchedCustomers->take($limit);
 
     if ($customersBatch->isEmpty()) {
       return response()->json([
@@ -3586,6 +3593,8 @@ class KeuanganController extends Controller
         'skipped' => 0,
         'failed' => 0,
         'offset_next' => $offset,
+        'last_id' => $afterId,
+        'has_more' => false,
       ]);
     }
 
@@ -3643,40 +3652,49 @@ class KeuanganController extends Controller
         );
       });
 
-      $latestInvoice = $invoiceGroup->first();
-      $paymentUrl = url('/payment/invoice/' . encrypt($customer->id) . '?invoice_id=' . $latestInvoice->id);
-
-      $hasil = $qontakService->reminderPembayaran(
-        $customer->no_hp,
-        $customer,
-        $totalTagihan,
-        $paymentUrl,
-        $template
-      );
-
       $status = 'pending';
       $errorMessage = null;
+      $broadcastId = null;
 
-      if (isset($hasil['success']) && $hasil['success'] === false) {
+      try {
+        $latestInvoice = $invoiceGroup->first();
+        $paymentUrl = url('/payment/invoice/' . encrypt($customer->id) . '?invoice_id=' . $latestInvoice->id);
+
+        $hasil = $qontakService->reminderPembayaran(
+          $customer->no_hp,
+          $customer,
+          $totalTagihan,
+          $paymentUrl,
+          $template
+        );
+
+        if (isset($hasil['success']) && $hasil['success'] === false) {
+          $status = 'failed';
+          $errorMessage = is_string($hasil['error'] ?? null)
+            ? $hasil['error']
+            : 'Gagal mengirim reminder pembayaran';
+          $failedCount++;
+        } elseif (isset($hasil['status']) && in_array(strtolower((string) $hasil['status']), ['failed', 'error'], true)) {
+          $status = 'failed';
+          $errorMessage = $hasil['error']['message'] ?? $hasil['message'] ?? 'Message rejected';
+          $failedCount++;
+        } else {
+          $status = $hasil['status'] ?? 'pending';
+          $broadcastId = $hasil['message_id'] ?? null;
+          $sentCount++;
+        }
+      } catch (\Throwable $e) {
         $status = 'failed';
-        $errorMessage = is_string($hasil['error'] ?? null)
-          ? $hasil['error']
-          : 'Gagal mengirim reminder pembayaran';
+        $errorMessage = $e->getMessage();
         $failedCount++;
-      } elseif (isset($hasil['status']) && in_array(strtolower((string) $hasil['status']), ['failed', 'error'], true)) {
-        $status = 'failed';
-        $errorMessage = $hasil['error']['message'] ?? $hasil['message'] ?? 'Message rejected';
-        $failedCount++;
-      } else {
-        $status = $hasil['status'] ?? 'pending';
-        $sentCount++;
+        Log::error("Gagal memproses broadcastReminder untuk customer {$customer->id}: " . $e->getMessage());
       }
 
       DB::table('whats_log')->insert([
         'customer_id' => $customer->id,
         'jenis_pesan' => 'reminder_pembayaran',
         'pesan' => "Reminder Pembayaran ({$periodeLabel}) - Tagihan Rp " . number_format($totalTagihan, 0, ',', '.'),
-        'qontak_broadcast_id' => $hasil['message_id'] ?? null,
+        'qontak_broadcast_id' => $broadcastId,
         'status_pengiriman' => $status,
         'no_tujuan' => $customer->no_hp,
         'error_message' => $errorMessage,
@@ -3688,7 +3706,7 @@ class KeuanganController extends Controller
       usleep(100000);
     }
 
-    if ($offset === 0) {
+    if ($offset === 0 && ($afterId === null || $afterId === 0)) {
       activity('Broadcast Reminder')
         ->causedBy(auth()->user())
         ->log(auth()->user()->name . " Memulai broadcast reminder pembayaran ({$periodeLabel})");
@@ -3701,6 +3719,8 @@ class KeuanganController extends Controller
       'skipped' => $skippedCount,
       'failed' => $failedCount,
       'offset_next' => $offset + $customersBatch->count(),
+      'last_id' => $customersBatch->last()?->id ?? $afterId,
+      'has_more' => $hasMore,
     ]);
   }
 }

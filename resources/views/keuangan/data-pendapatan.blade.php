@@ -1633,9 +1633,11 @@
           </div>
         </div>
 
+        <p id="reminderBatchStatus" class="small fw-semibold text-warning mb-2" role="status" aria-live="polite" hidden></p>
+
         <p class="reminder-notice">
           <i class="bx bx-info-circle mt-1" aria-hidden="true"></i>
-          <span>Pengiriman berlangsung bertahap per 10 pelanggan. Jangan menutup halaman sampai selesai.</span>
+          <span>Pengiriman berlangsung bertahap per 5 pelanggan dengan pemulihan otomatis bila koneksi melambat. Jangan menutup halaman sampai selesai.</span>
         </p>
       </div>
 
@@ -2598,147 +2600,456 @@
       }
     }
 
+    // Helper bersama untuk fetch JSON dengan HTTP status check, timeout, dan auto-retry transient
+    window.broadcastFetchWithRetry = async function (url, fetchOptions = {}, retryConfig = {}) {
+      const maxRetries = retryConfig.maxRetries ?? 3;
+      const timeoutMs = retryConfig.timeoutMs ?? 60000;
+      const onRetry = typeof retryConfig.onRetry === 'function' ? retryConfig.onRetry : null;
+      const retryableStatuses = new Set([408, 429, 500, 502, 503, 504, 520, 522, 524]);
+
+      const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      const createTimeoutSignal = () => {
+        if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+          return { signal: AbortSignal.timeout(timeoutMs), cleanup: () => {} };
+        }
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), timeoutMs);
+        return { signal: controller.signal, cleanup: () => clearTimeout(timerId) };
+      };
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const { signal, cleanup } = createTimeoutSignal();
+
+        try {
+          const response = await fetch(url, { ...fetchOptions, signal });
+          cleanup();
+
+          const rawText = await response.text();
+          let data = null;
+          if (rawText.trim() !== '') {
+            try {
+              data = JSON.parse(rawText);
+            } catch (parseErr) {
+              data = null;
+            }
+          }
+
+          if (!response.ok) {
+            const isAuthExpired = response.status === 401 || response.status === 419;
+            const isRetryable = !isAuthExpired && retryableStatuses.has(response.status);
+            let message = (data && typeof data.message === 'string' && data.message.trim() !== '')
+              ? data.message.trim()
+              : `Server merespons HTTP ${response.status}.`;
+
+            if (isAuthExpired) {
+              message = `Sesi login atau token keamanan berakhir (HTTP ${response.status}). Silakan refresh halaman lalu login kembali.`;
+            }
+
+            let delayOverrideMs = null;
+            if (response.status === 429) {
+              const retryAfter = parseInt(response.headers.get('Retry-After') || '', 10);
+              if (!Number.isNaN(retryAfter) && retryAfter > 0) {
+                delayOverrideMs = Math.min(retryAfter * 1000, 15000);
+              }
+            }
+
+            if (isRetryable && attempt < maxRetries) {
+              const delayMs = delayOverrideMs ?? (2000 * Math.pow(2, attempt));
+              if (onRetry) {
+                onRetry({ attempt: attempt + 1, maxRetries, delayMs, message });
+              }
+              await waitMs(delayMs);
+              continue;
+            }
+
+            const httpErr = new Error(message);
+            httpErr.status = response.status;
+            httpErr.retryable = !isAuthExpired && response.status !== 422 && response.status !== 403;
+            throw httpErr;
+          }
+
+          if (!data || typeof data !== 'object') {
+            const invalidErr = new Error(
+              response.redirected
+                ? 'Sesi login kemungkinan berakhir (halaman dialihkan). Silakan refresh halaman lalu login kembali.'
+                : 'Respons server bukan JSON yang valid.'
+            );
+            invalidErr.status = response.status;
+            invalidErr.retryable = !response.redirected;
+            throw invalidErr;
+          }
+
+          if (data.status !== 'success') {
+            const appErr = new Error(data.message || 'Permintaan gagal diproses oleh server.');
+            appErr.status = response.status;
+            appErr.retryable = false;
+            throw appErr;
+          }
+
+          return data;
+        } catch (err) {
+          cleanup();
+
+          const isTimeout = err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError');
+          const isNetwork = err instanceof TypeError;
+          const shouldRetry = (isTimeout || isNetwork) && attempt < maxRetries;
+
+          if (shouldRetry) {
+            const delayMs = 2000 * Math.pow(2, attempt);
+            const reason = isTimeout
+              ? 'Koneksi ke server melewati batas waktu.'
+              : 'Gangguan koneksi jaringan ke server.';
+            if (onRetry) {
+              onRetry({ attempt: attempt + 1, maxRetries, delayMs, message: reason });
+            }
+            await waitMs(delayMs);
+            continue;
+          }
+
+          if (isTimeout) {
+            const timeoutErr = new Error('Server terlalu lama merespons (timeout). Sisa antrean dapat dilanjutkan.', { cause: err });
+            timeoutErr.retryable = true;
+            throw timeoutErr;
+          }
+
+          if (isNetwork) {
+            const netErr = new Error('Terjadi gangguan jaringan ke server. Sisa antrean dapat dilanjutkan.', { cause: err });
+            netErr.retryable = true;
+            throw netErr;
+          }
+
+          throw err;
+        }
+      }
+    };
+
     // Handle tombol Kirim Manual Invoice Global
     document.addEventListener('DOMContentLoaded', function () {
       const btnKirimGlobal = document.getElementById('btnKirimGlobal');
-      if (btnKirimGlobal) {
-        btnKirimGlobal.addEventListener('click', function (e) {
-          e.preventDefault();
+      if (!btnKirimGlobal) return;
 
-          let bulan = document.getElementById('bulan').value;
-          let tahun = document.getElementById('tahun').value;
+      const GLOBAL_BATCH_LIMIT = 5;
+      const endpointBase = @json(route('global-invoice'));
 
-          let bulanText = document.getElementById('bulan').options[document.getElementById('bulan').selectedIndex].text;
-          let tahunText = document.getElementById('tahun').options[document.getElementById('tahun').selectedIndex].text;
+      function getTodayKey() {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      }
 
-          Swal.fire({
-            title: 'Kirim Invoice Massal?',
-            text: `Pesan tagihan akan dikirimkan serentak via WhatsApp ke semua pelanggan yang berstatus 'Belum Bayar' pada bulan ${bulanText} ${tahunText}. Anda tidak bisa membatalkan aksi ini!`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#3085d6',
-            cancelButtonColor: '#d33',
-            confirmButtonText: 'Ya, Kirim Sekarang!',
-            cancelButtonText: 'Batal',
-            topLayer: true,
-          }).then((result) => {
-            if (result.isConfirmed) {
-              confirmMassSend(bulan, tahun);
-            }
-          });
+      function getCheckpointKey(bulan, tahun) {
+        return `global_invoice_checkpoint_${bulan}_${tahun}`;
+      }
 
-          function confirmMassSend(bulan, tahun) {
-            Swal.fire({
-              title: 'Menyiapkan Data...',
-              text: 'Menghitung total antrean pelanggan...',
-              topLayer: true,
-              allowOutsideClick: false,
-              didOpen: () => {
-                Swal.showLoading();
-              }
-            });
-
-            // LANGKAH 1: Ambil Total Count
-            fetch(`/manual/invoice?bulan=${bulan}&tahun=${tahun}&mode=count`, {
-              headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            })
-              .then(response => response.json())
-              .then(data => {
-                if (data.status === 'success') {
-                  const total = data.total;
-                  if (total === 0) {
-                    Swal.fire({ title: 'Kosong', text: 'Tidak ada tagihan belum bayar untuk periode ini.', icon: 'info', topLayer: true });
-                    return;
-                  }
-                  // Mulai proses Batch
-                  processBatch(bulan, tahun, 0, total, 0, 0);
-                }
-              })
-              .catch(err => {
-                Swal.fire({ title: 'Gagal!', text: 'Gagal mengambil data antrean.', icon: 'error', topLayer: true });
-              });
+      function loadCheckpoint(bulan, tahun) {
+        try {
+          const raw = sessionStorage.getItem(getCheckpointKey(bulan, tahun));
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || parsed.date !== getTodayKey() || !parsed.afterId) {
+            return null;
           }
+          return parsed;
+        } catch (e) {
+          return null;
+        }
+      }
 
-          function processBatch(bulan, tahun, offset, total, totalSent, totalFailed) {
-            let progress = Math.round((offset / total) * 100);
+      function saveCheckpoint(state) {
+        try {
+          sessionStorage.setItem(getCheckpointKey(state.bulan, state.tahun), JSON.stringify({
+            date: getTodayKey(),
+            bulan: state.bulan,
+            tahun: state.tahun,
+            afterId: state.afterId,
+            offset: state.offset,
+            processed: state.processed,
+            total: state.total,
+            totalSent: state.totalSent,
+            totalSkipped: state.totalSkipped,
+            totalFailed: state.totalFailed,
+          }));
+        } catch (e) {
+          // Abaikan jika sessionStorage tidak tersedia
+        }
+      }
 
-            // Jika ini batch pertama, buat SweetAlert-nya
-            if (offset === 0) {
-              Swal.fire({
-                title: 'Mengirim WhatsApp...',
-                html: `
-                                  <div class="progress mb-3" style="height: 20px;">
-                                    <div id="swal-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
-                                  </div>
-                                  <p id="swal-progress-text">Memproses: <b>0</b> dari <b>${total}</b> pelanggan</p>
-                                  <small class="text-success">Berhasil: <span id="swal-sent-count">0</span></small> | <small class="text-danger">Gagal: <span id="swal-failed-count">0</span></small>
-                                `,
-                topLayer: true,
-                allowOutsideClick: false,
-                showConfirmButton: false,
-                didOpen: () => { }
-              });
-            } else {
-              // Update konten yang sudah ada tanpa menutup modal
-              const progressBar = document.getElementById('swal-progress-bar');
-              const progressText = document.getElementById('swal-progress-text');
-              const sentCount = document.getElementById('swal-sent-count');
-              const failedCount = document.getElementById('swal-failed-count');
+      function clearCheckpoint(bulan, tahun) {
+        try {
+          sessionStorage.removeItem(getCheckpointKey(bulan, tahun));
+        } catch (e) {
+          // Abaikan
+        }
+      }
 
-              if (progressBar) {
-                progressBar.style.width = progress + '%';
-                progressBar.setAttribute('aria-valuenow', progress);
-                progressBar.innerText = progress + '%';
-              }
-              if (progressText) progressText.innerHTML = `Memproses: <b>${offset}</b> dari <b>${total}</b> pelanggan`;
-              if (sentCount) sentCount.innerText = totalSent;
-              if (failedCount) failedCount.innerText = totalFailed;
-            }
-
-            fetch(`/manual/invoice?bulan=${bulan}&tahun=${tahun}&mode=process&offset=${offset}&limit=10`, {
-              headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            })
-              .then(response => response.json())
-              .then(data => {
-                if (data.status === 'success') {
-                  let newSent = totalSent + data.sent;
-                  let newFailed = totalFailed + data.failed;
-
-                  if (data.offset_next < total && data.processed > 0) {
-                    // Menambahkan jeda 1 detik untuk melindungi kestabilan server (CPU Spikes)
-                    setTimeout(() => {
-                        processBatch(bulan, tahun, data.offset_next, total, newSent, newFailed);
-                    }, 1000);
-                  } else {
-                    // Selesai (Update 100% dulu baru tampilkan sukses)
-                    const progressBar = document.getElementById('swal-progress-bar');
-                    if (progressBar) {
-                      progressBar.style.width = '100%';
-                      progressBar.innerText = '100%';
-                    }
-
-                    setTimeout(() => {
-                      Swal.fire({
-                        title: 'Selesai!',
-                        text: `Proses massal selesai. Total diproses: ${total}. Berhasil: ${newSent}, Gagal: ${newFailed}.`,
-                        icon: 'success',
-                        topLayer: true
-                      });
-                    }, 500);
-                  }
-                }
-              })
-              .catch(error => {
-                Swal.fire({
-                  title: 'Terhenti!',
-                  text: 'Terjadi gangguan jaringan atau server. Silakan klik kirim lagi untuk melanjutkan sisa antrean.',
-                  icon: 'warning',
-                  topLayer: true
-                });
-              });
+      function buildGlobalInvoiceUrl(paramsObj) {
+        const params = new URLSearchParams();
+        Object.entries(paramsObj).forEach(([key, val]) => {
+          if (val !== null && val !== undefined && val !== '') {
+            params.set(key, String(val));
           }
         });
+        return `${endpointBase}?${params.toString()}`;
       }
+
+      function updateGlobalProgressModal(state, retryNote = '') {
+        const safeProcessed = Math.min(state.processed, state.total);
+        const progress = state.total > 0 ? Math.min(100, Math.round((safeProcessed / state.total) * 100)) : 0;
+        const progressBar = document.getElementById('swal-progress-bar');
+        const progressText = document.getElementById('swal-progress-text');
+        const sentCount = document.getElementById('swal-sent-count');
+        const skippedCount = document.getElementById('swal-skipped-count');
+        const failedCount = document.getElementById('swal-failed-count');
+        const retryNoteEl = document.getElementById('swal-retry-note');
+
+        if (progressBar) {
+          progressBar.style.width = `${progress}%`;
+          progressBar.setAttribute('aria-valuenow', String(progress));
+          progressBar.textContent = `${progress}%`;
+        }
+        if (progressText) {
+          progressText.innerHTML = `Memproses: <b>${safeProcessed}</b> dari <b>${state.total}</b> pelanggan`;
+        }
+        if (sentCount) sentCount.textContent = String(state.totalSent);
+        if (skippedCount) skippedCount.textContent = String(state.totalSkipped);
+        if (failedCount) failedCount.textContent = String(state.totalFailed);
+        if (retryNoteEl) {
+          retryNoteEl.textContent = retryNote;
+          retryNoteEl.hidden = retryNote === '';
+        }
+      }
+
+      function openGlobalProgressModal(state) {
+        Swal.fire({
+          title: 'Mengirim WhatsApp...',
+          html: `
+            <div class="progress mb-3" style="height: 20px;">
+              <div id="swal-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+            </div>
+            <p id="swal-progress-text" class="mb-2">Memproses: <b>${state.processed}</b> dari <b>${state.total}</b> pelanggan</p>
+            <div class="small mb-2">
+              <span class="text-success">Berhasil: <strong id="swal-sent-count">${state.totalSent}</strong></span> |
+              <span class="text-secondary">Dilewati: <strong id="swal-skipped-count">${state.totalSkipped}</strong></span> |
+              <span class="text-danger">Gagal: <strong id="swal-failed-count">${state.totalFailed}</strong></span>
+            </div>
+            <p id="swal-retry-note" class="small text-warning fw-semibold mb-0" hidden></p>
+          `,
+          topLayer: true,
+          allowOutsideClick: false,
+          showConfirmButton: false,
+          didOpen: () => updateGlobalProgressModal(state),
+        });
+      }
+
+      async function processBatch(state, reopenModal = false) {
+        if (reopenModal || !document.getElementById('swal-progress-bar')) {
+          openGlobalProgressModal(state);
+        } else {
+          updateGlobalProgressModal(state);
+        }
+
+        try {
+          const url = buildGlobalInvoiceUrl({
+            bulan: state.bulan,
+            tahun: state.tahun,
+            mode: 'process',
+            offset: state.offset,
+            after_id: state.afterId,
+            limit: GLOBAL_BATCH_LIMIT,
+          });
+
+          const data = await window.broadcastFetchWithRetry(
+            url,
+            { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } },
+            {
+              maxRetries: 3,
+              timeoutMs: 60000,
+              onRetry: ({ attempt, maxRetries, delayMs }) => {
+                const sec = Math.ceil(delayMs / 1000);
+                updateGlobalProgressModal(
+                  state,
+                  `Koneksi melambat, mencoba ulang otomatis (${attempt}/${maxRetries}) dalam ${sec} detik...`
+                );
+              },
+            }
+          );
+
+          const batchProcessed = data.processed || 0;
+          const nextState = {
+            ...state,
+            processed: state.processed + batchProcessed,
+            offset: data.offset_next ?? (state.offset + batchProcessed),
+            afterId: data.last_id ?? state.afterId,
+            totalSent: state.totalSent + (data.sent || 0),
+            totalSkipped: state.totalSkipped + (data.skipped || 0),
+            totalFailed: state.totalFailed + (data.failed || 0),
+          };
+
+          saveCheckpoint(nextState);
+          updateGlobalProgressModal(nextState, '');
+
+          const hasMore = data.has_more !== undefined
+            ? Boolean(data.has_more)
+            : (nextState.offset < nextState.total && batchProcessed > 0);
+
+          if (hasMore && batchProcessed > 0) {
+            const nextDelayMs = (data.sent || 0) === 0 && (data.failed || 0) === 0 ? 50 : 1000;
+            setTimeout(() => {
+              processBatch(nextState, false);
+            }, nextDelayMs);
+            return;
+          }
+
+          clearCheckpoint(nextState.bulan, nextState.tahun);
+          const progressBar = document.getElementById('swal-progress-bar');
+          if (progressBar) {
+            progressBar.style.width = '100%';
+            progressBar.textContent = '100%';
+          }
+
+          setTimeout(() => {
+            Swal.fire({
+              title: 'Selesai!',
+              text: `Proses massal selesai. Diproses: ${nextState.processed}. Berhasil: ${nextState.totalSent}, Dilewati: ${nextState.totalSkipped}, Gagal: ${nextState.totalFailed}.`,
+              icon: 'success',
+              topLayer: true,
+            });
+          }, 400);
+        } catch (error) {
+          saveCheckpoint(state);
+          const canResume = error?.retryable !== false;
+          const detailMsg = error?.message || 'Terjadi gangguan jaringan atau server.';
+
+          Swal.fire({
+            title: 'Terhenti!',
+            text: `${detailMsg} Progres sementara: ${state.processed} dari ${state.total} pelanggan (Terkirim: ${state.totalSent}, Dilewati: ${state.totalSkipped}, Gagal: ${state.totalFailed}).`,
+            icon: 'warning',
+            showCancelButton: canResume,
+            confirmButtonText: canResume ? 'Lanjutkan Sisa Antrean' : 'OK',
+            cancelButtonText: 'Tutup',
+            topLayer: true,
+          }).then((res) => {
+            if (canResume && res.isConfirmed) {
+              processBatch(state, true);
+            }
+          });
+        }
+      }
+
+      async function confirmMassSend(bulan, tahun) {
+        Swal.fire({
+          title: 'Menyiapkan Data...',
+          text: 'Menghitung total antrean pelanggan...',
+          topLayer: true,
+          allowOutsideClick: false,
+          didOpen: () => {
+            Swal.showLoading();
+          },
+        });
+
+        try {
+          const data = await window.broadcastFetchWithRetry(
+            buildGlobalInvoiceUrl({ bulan, tahun, mode: 'count' }),
+            { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } },
+            { maxRetries: 1, timeoutMs: 30000 }
+          );
+
+          const total = data.total || 0;
+          const toSend = data.to_send ?? total;
+          if (total === 0) {
+            clearCheckpoint(bulan, tahun);
+            Swal.fire({ title: 'Kosong', text: 'Tidak ada tagihan belum bayar untuk periode ini.', icon: 'info', topLayer: true });
+            return;
+          }
+
+          if (toSend === 0) {
+            clearCheckpoint(bulan, tahun);
+            Swal.fire({
+              title: 'Sudah Terkirim Semua',
+              text: `Seluruh ${total} pelanggan yang cocok pada periode ini sudah dikirimi invoice.`,
+              icon: 'info',
+              topLayer: true,
+            });
+            return;
+          }
+
+          const checkpoint = loadCheckpoint(bulan, tahun);
+          if (checkpoint && checkpoint.afterId && checkpoint.processed < total) {
+            const resumePrompt = await Swal.fire({
+              title: 'Lanjutkan Antrean Terakhir?',
+              text: `Ditemukan progres sebelumnya (${checkpoint.processed} dari ${total} pelanggan sudah diperiksa). Ingin melanjutkan dari titik terakhir atau mulai dari awal?`,
+              icon: 'question',
+              showDenyButton: true,
+              showCancelButton: true,
+              confirmButtonText: 'Lanjutkan Sisa Antrean',
+              denyButtonText: 'Mulai dari Awal',
+              cancelButtonText: 'Batal',
+              topLayer: true,
+            });
+
+            if (resumePrompt.isConfirmed) {
+              processBatch({
+                ...checkpoint,
+                bulan,
+                tahun,
+                total,
+              }, true);
+              return;
+            }
+            if (!resumePrompt.isDenied) {
+              return;
+            }
+            clearCheckpoint(bulan, tahun);
+          }
+
+          processBatch({
+            bulan,
+            tahun,
+            total,
+            offset: 0,
+            afterId: null,
+            processed: 0,
+            totalSent: 0,
+            totalSkipped: 0,
+            totalFailed: 0,
+          }, true);
+        } catch (err) {
+          Swal.fire({
+            title: 'Gagal!',
+            text: err?.message || 'Gagal mengambil data antrean.',
+            icon: 'error',
+            topLayer: true,
+          });
+        }
+      }
+
+      btnKirimGlobal.addEventListener('click', function (e) {
+        e.preventDefault();
+
+        const bulanEl = document.getElementById('bulan');
+        const tahunEl = document.getElementById('tahun');
+        const bulan = bulanEl.value;
+        const tahun = tahunEl.value;
+
+        const bulanText = bulanEl.options[bulanEl.selectedIndex].text;
+        const tahunText = tahunEl.options[tahunEl.selectedIndex].text;
+
+        Swal.fire({
+          title: 'Kirim Invoice Massal?',
+          text: `Pesan tagihan akan dikirimkan via WhatsApp ke pelanggan yang berstatus 'Belum Bayar' pada bulan ${bulanText} ${tahunText}.`,
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonColor: '#3085d6',
+          cancelButtonColor: '#d33',
+          confirmButtonText: 'Ya, Kirim Sekarang!',
+          cancelButtonText: 'Batal',
+          topLayer: true,
+        }).then((result) => {
+          if (result.isConfirmed) {
+            confirmMassSend(bulan, tahun);
+          }
+        });
+      });
     });
   </script>
 
@@ -2753,6 +3064,7 @@
       const closeBtn = document.getElementById('reminderCloseBtn');
       const cancelBtn = document.getElementById('reminderCancelBtn');
       const retryBtn = document.getElementById('reminderRetryBtn');
+      const batchStatusEl = document.getElementById('reminderBatchStatus');
       const logsLink = document.getElementById('reminderLogsLink');
       const confirmSendBtn = document.getElementById('reminderConfirmSendBtn');
       const confirmBtnLabel = document.getElementById('reminderConfirmBtnLabel');
@@ -2810,6 +3122,7 @@
         } else if (stateName === 'error') {
           dialogFooter.hidden = false;
           cancelBtn.textContent = 'Tutup';
+          retryBtn.textContent = currentSession?.resumeState ? 'Lanjutkan Sisa Antrean' : 'Coba Lagi';
           retryBtn.hidden = false;
         } else if (stateName === 'confirm') {
           dialogFooter.hidden = false;
@@ -2860,24 +3173,28 @@
         };
       }
 
-      async function postBroadcastReminder(bodyPayload) {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const response = await fetch(reminderEndpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-CSRF-TOKEN': csrfToken,
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: JSON.stringify(bodyPayload),
-        });
+      function setReminderBatchStatus(message = '') {
+        if (!batchStatusEl) return;
+        batchStatusEl.textContent = message;
+        batchStatusEl.hidden = message === '';
+      }
 
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || data.status !== 'success') {
-          throw new Error(data.message || `Gagal memproses permintaan (HTTP ${response.status}).`);
-        }
-        return data;
+      async function postBroadcastReminder(bodyPayload, retryConfig = {}) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        return window.broadcastFetchWithRetry(
+          reminderEndpoint,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-CSRF-TOKEN': csrfToken,
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify(bodyPayload),
+          },
+          retryConfig
+        );
       }
 
       function updateProgressUI(offset, total, sent, skipped, failed) {
@@ -2920,67 +3237,124 @@
         cancelBtn.focus();
       }
 
-      async function runReminderBatch(filterPayload, offset, total, totalSent, totalSkipped, totalFailed) {
-        if (offset === 0) {
+      async function runReminderBatch(filterPayload, offset, total, totalSent, totalSkipped, totalFailed, afterId = null) {
+        if ((offset === 0 && afterId === null) || statePanels.progress.hidden) {
           setCloseControlsLocked(true);
           showDialogState('progress');
         }
+        setReminderBatchStatus('');
         updateProgressUI(offset, total, totalSent, totalSkipped, totalFailed);
 
-        try {
-          const data = await postBroadcastReminder({
-            ...filterPayload,
-            mode: 'process',
-            offset,
-            limit: 10,
-          });
+        const activeState = {
+          filterPayload,
+          offset,
+          afterId,
+          total,
+          totalSent,
+          totalSkipped,
+          totalFailed,
+        };
 
+        try {
+          const data = await postBroadcastReminder(
+            {
+              ...filterPayload,
+              mode: 'process',
+              offset,
+              after_id: afterId,
+              limit: 5,
+            },
+            {
+              maxRetries: 3,
+              timeoutMs: 60000,
+              onRetry: ({ attempt, maxRetries, delayMs }) => {
+                const sec = Math.ceil(delayMs / 1000);
+                setReminderBatchStatus(
+                  `Koneksi ke server melambat, mencoba ulang otomatis (${attempt}/${maxRetries}) dalam ${sec} detik...`
+                );
+              },
+            }
+          );
+
+          const batchProcessed = data.processed || 0;
+          const newProcessed = offset + batchProcessed;
           const newSent = totalSent + (data.sent || 0);
           const newSkipped = totalSkipped + (data.skipped || 0);
           const newFailed = totalFailed + (data.failed || 0);
-          const nextOffset = data.offset_next ?? (offset + (data.processed || 0));
+          const nextAfterId = data.last_id ?? afterId;
 
-          if (nextOffset < total && (data.processed || 0) > 0) {
-            updateProgressUI(nextOffset, total, newSent, newSkipped, newFailed);
+          if (currentSession) {
+            currentSession.resumeState = {
+              filterPayload,
+              offset: newProcessed,
+              afterId: nextAfterId,
+              total,
+              totalSent: newSent,
+              totalSkipped: newSkipped,
+              totalFailed: newFailed,
+            };
+          }
+
+          const hasMore = data.has_more !== undefined
+            ? Boolean(data.has_more)
+            : (newProcessed < total && batchProcessed > 0);
+
+          if (hasMore && batchProcessed > 0) {
+            updateProgressUI(newProcessed, total, newSent, newSkipped, newFailed);
+            const nextDelayMs = (data.sent || 0) === 0 && (data.failed || 0) === 0 ? 50 : 1000;
             setTimeout(() => {
-              runReminderBatch(filterPayload, nextOffset, total, newSent, newSkipped, newFailed);
-            }, 1000);
+              runReminderBatch(filterPayload, newProcessed, total, newSent, newSkipped, newFailed, nextAfterId);
+            }, nextDelayMs);
           } else {
-            updateProgressUI(total, total, newSent, newSkipped, newFailed);
+            if (currentSession) {
+              currentSession.resumeState = null;
+            }
+            updateProgressUI(Math.max(newProcessed, total), Math.max(newProcessed, total), newSent, newSkipped, newFailed);
             setTimeout(() => {
-              renderDoneUI(total, newSent, newSkipped, newFailed);
+              renderDoneUI(Math.max(newProcessed, total), newSent, newSkipped, newFailed);
             }, 350);
           }
         } catch (err) {
+          setReminderBatchStatus('');
           setCloseControlsLocked(false);
           setTriggerBusy(false);
+          if (currentSession) {
+            currentSession.resumeState = activeState;
+          }
           document.getElementById('reminderErrorTitle').textContent = 'Pengiriman Terhenti';
           document.getElementById('reminderErrorDesc').textContent =
-            err.message || 'Terjadi gangguan saat mengirim reminder. Silakan coba lagi untuk melanjutkan sisa antrean.';
+            `${err.message || 'Terjadi gangguan saat mengirim reminder.'} Progres terakhir: ${offset} dari ${total} pelanggan.`;
           showDialogState('error');
+          if (err.retryable === false && retryBtn) {
+            retryBtn.hidden = true;
+          }
           cancelBtn.focus();
         }
       }
 
       async function loadQueueSummary() {
         const { payload, labels } = getActiveFilters();
-        currentSession = { payload, labels, total: 0 };
+        currentSession = { payload, labels, total: 0, resumeState: null };
 
         const previewEl = dialog.querySelector('.reminder-preview');
         if (previewEl) previewEl.open = false;
 
         setTriggerBusy(true);
         setCloseControlsLocked(false);
+        setReminderBatchStatus('');
         showDialogState('loading');
         if (!dialog.open) {
           dialog.showModal();
         }
 
         try {
-          const countData = await postBroadcastReminder({
-            ...payload,
-            mode: 'count',
-          });
+          const countData = await postBroadcastReminder(
+            {
+              ...payload,
+              mode: 'count',
+            },
+            { maxRetries: 1, timeoutMs: 30000 }
+          );
 
           const total = countData.total || 0;
           const alreadySentToday = countData.already_sent_today || 0;
@@ -3044,11 +3418,25 @@
 
       confirmSendBtn.addEventListener('click', function () {
         if (!currentSession || isSendingBatch) return;
-        runReminderBatch(currentSession.payload, 0, currentSession.total, 0, 0, 0);
+        runReminderBatch(currentSession.payload, 0, currentSession.total, 0, 0, 0, null);
       });
 
       retryBtn.addEventListener('click', function () {
         if (isSendingBatch) return;
+        const resume = currentSession?.resumeState;
+        if (resume) {
+          setTriggerBusy(true);
+          runReminderBatch(
+            resume.filterPayload,
+            resume.offset,
+            resume.total,
+            resume.totalSent,
+            resume.totalSkipped,
+            resume.totalFailed,
+            resume.afterId
+          );
+          return;
+        }
         loadQueueSummary();
       });
 

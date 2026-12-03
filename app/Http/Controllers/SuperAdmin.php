@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\Roles;
 use App\Models\BeritaAcara;
 use App\Models\FailedBlockLog;
+use App\Models\Router;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
@@ -332,6 +333,67 @@ class SuperAdmin extends Controller
     ]);
   }
 
+  /**
+   * Coba blokir ulang pelanggan langsung dari halaman log blokir gagal
+   */
+  public function retryBlokir($id)
+  {
+    $log = FailedBlockLog::with('customer', 'invoice', 'router')->findOrFail($id);
+    $customer = $log->customer;
+
+    if (!$customer) {
+      return redirect()->back()->with('toast_error', 'Pelanggan tidak ditemukan.');
+    }
+
+    $router = $log->router ?? $customer->router;
+    if (!$router) {
+      return redirect()->back()->with('toast_error', "Gagal retry: Pelanggan {$customer->nama_customer} tidak memiliki router yang valid.");
+    }
+
+    try {
+      $client = MikrotikServices::connect($router);
+
+      $errorInfo = [];
+      $profileResult = MikrotikServices::changeUserProfileSingle($client, $customer->usersecret, 'ISOLIREBILLING', $errorInfo);
+
+      if ($profileResult === false) {
+        $errorType = $errorInfo['type'] ?? 'unknown_error';
+        $errorMsg = $errorInfo['message'] ?? 'Gagal mengubah profile di MikroTik';
+
+        $log->update([
+          'error_type' => $errorType,
+          'error_message' => "Retry Gagal: " . $errorMsg,
+          'source' => 'manual',
+        ]);
+
+        return redirect()->back()->with('toast_error', "Gagal memblokir: {$errorMsg}");
+      }
+
+      // Berhasil di Mikrotik, update status pelanggan di database
+      $customer->status_id = 9;
+      $customer->save();
+
+      // Putus koneksi aktif pelanggan agar profile isolir langsung aktif
+      MikrotikServices::removeActiveConnections($client, $customer->usersecret);
+
+      // Catat log aktivitas
+      activity('Blokir Retry')
+        ->causedBy(auth()->user())
+        ->log(auth()->user()->name . ' Berhasil melakukan retry blokir kepada pelanggan ' . $customer->nama_customer);
+
+      return redirect()->back()->with('success', "Berhasil memblokir pelanggan {$customer->nama_customer}. Profile Mikrotik telah diubah ke ISOLIREBILLING.");
+    } catch (\Exception $e) {
+      $log->update([
+        'error_type' => str_contains($e->getMessage(), 'konek') ? 'connection_failed' : 'api_exception',
+        'error_message' => "Retry Exception: " . $e->getMessage(),
+        'error_detail' => $e->getTraceAsString(),
+        'source' => 'manual',
+      ]);
+
+      return redirect()->back()->with('toast_error', "Terjadi kesalahan saat retry: " . $e->getMessage());
+    }
+  }
+
   public function kirimUlang($id)
   {
     $pembayaran = Pembayaran::with('invoice.customer')->findOrFail($id);
@@ -361,124 +423,214 @@ class SuperAdmin extends Controller
     ]);
   }
 
-  public function globalInvoice(Request $request)
+  /**
+   * Filter whats_log global invoice dengan mendukung nama bulan locale aplikasi maupun Indonesia.
+   */
+  private function applyGlobalInvoiceLogFilter($query, array $pesanPrefixes, array $activeStatuses)
   {
-    $bulan = $request->query('bulan');
-    $tahun = $request->query('tahun');
-    $mode = $request->query('mode', 'process'); // 'count' atau 'process'
-    $offset = $request->query('offset', 0);
-    $limit = $request->query('limit', 10); // Batch kecil agar tidak timeout
+    return $query->where('jenis_pesan', 'kirim_invoice')
+      ->where(function ($q) use ($pesanPrefixes) {
+        foreach ($pesanPrefixes as $prefix) {
+          $q->orWhere('pesan', 'like', $prefix . '%');
+        }
+      })
+      ->whereIn('status_pengiriman', $activeStatuses);
+  }
 
-    if (empty($bulan)) {
-      $bulan = now()->month;
-    }
-    if (empty($tahun)) {
-      $tahun = now()->year;
-    }
+  public function globalInvoice(Request $request, QontakServices $chat)
+  {
+    $bulan = (int) ($request->input('bulan') ?: now()->month);
+    $tahun = (int) ($request->input('tahun') ?: now()->year);
+    $mode = $request->input('mode', 'process'); // 'count' atau 'process'
+    $offset = max((int) $request->input('offset', 0), 0);
+    $afterIdParam = $request->input('after_id');
+    $afterId = ($afterIdParam !== null && $afterIdParam !== '') ? max((int) $afterIdParam, 0) : null;
+    $limit = min(max((int) $request->input('limit', 5), 1), 25);
 
-    // Ambil list ID customer yang memiliki tagihan belum bayar
-    $customerIdsQuery = Invoice::where('status_id', 7)
-      ->whereMonth('jatuh_tempo', $bulan)
-      ->whereYear('jatuh_tempo', $tahun)
-      ->distinct();
+    $activeStatuses = ['sent', 'pending', 'todo', 'delivered', 'read'];
+    $namaBulan = Carbon::create()->month($bulan)->isoFormat('MMMM');
+    $namaBulanId = Carbon::create()->month($bulan)->locale('id')->translatedFormat('F');
+    $pesanPrefixes = array_values(array_unique([
+      "Invoice Global ({$namaBulan} {$tahun})",
+      "Invoice Global ({$namaBulanId} {$tahun})",
+    ]));
 
-    // Filter customer valid (tidak trashed & punya HP)
-    $validCustomerQuery = Customer::whereIn('id', $customerIdsQuery->pluck('customer_id'))
+    // Kriteria lama globalInvoice: customer tidak trashed dengan no_hp valid & invoice status belum bayar (7)
+    $validCustomerQuery = Customer::query()
+      ->whereNull('deleted_at')
       ->whereNotNull('no_hp')
       ->where('no_hp', '!=', '')
-      ->whereNull('deleted_at');
+      ->whereHas('invoice', function ($q) use ($bulan, $tahun) {
+        $q->where('status_id', 7)
+          ->whereMonth('jatuh_tempo', $bulan)
+          ->whereYear('jatuh_tempo', $tahun);
+      });
 
     if ($mode === 'count') {
+      $total = (clone $validCustomerQuery)->count();
+      $alreadySent = 0;
+
+      if ($total > 0) {
+        $eligibleCustomerIdsSubquery = (clone $validCustomerQuery)->select('id');
+        $alreadySent = $this->applyGlobalInvoiceLogFilter(
+          DB::table('whats_log')->whereIn('customer_id', $eligibleCustomerIdsSubquery),
+          $pesanPrefixes,
+          $activeStatuses
+        )
+          ->distinct('customer_id')
+          ->count('customer_id');
+      }
+
       return response()->json([
         'status' => 'success',
-        'total' => $validCustomerQuery->count()
+        'total' => $total,
+        'already_sent' => $alreadySent,
+        'to_send' => max($total - $alreadySent, 0),
       ]);
     }
 
-    // Ambil batch sekarang
-    $customersBatch = $validCustomerQuery->skip((int) $offset)->take((int) $limit)->get();
+    try {
+      $template = $chat->resolveTemplateByName('payment_invoice');
+    } catch (\Throwable $e) {
+      Log::error('Gagal mengambil template payment_invoice: ' . $e->getMessage());
+
+      return response()->json([
+        'status' => 'error',
+        'message' => 'Gagal menghubungi Mekari Qontak: ' . $e->getMessage(),
+      ], 500);
+    }
+
+    if (!$template || !is_array($template) || empty($template['id'])) {
+      return response()->json([
+        'status' => 'error',
+        'message' => "Template 'payment_invoice' tidak ditemukan di Mekari Qontak.",
+      ], 422);
+    }
+
+    $batchQuery = (clone $validCustomerQuery)->orderBy('id', 'asc');
+    if ($afterId !== null) {
+      $batchQuery->where('id', '>', $afterId);
+    } else {
+      $batchQuery->skip($offset);
+    }
+
+    $fetchedCustomers = $batchQuery->take($limit + 1)->get();
+    $hasMore = $fetchedCustomers->count() > $limit;
+    $customersBatch = $fetchedCustomers->take($limit);
+
+    if ($customersBatch->isEmpty()) {
+      return response()->json([
+        'status' => 'success',
+        'processed' => 0,
+        'sent' => 0,
+        'skipped' => 0,
+        'failed' => 0,
+        'offset_next' => $offset,
+        'last_id' => $afterId,
+        'has_more' => false,
+      ]);
+    }
+
+    $batchCustomerIds = $customersBatch->pluck('id')->all();
+
+    $alreadySentMap = $this->applyGlobalInvoiceLogFilter(
+      DB::table('whats_log')->whereIn('customer_id', $batchCustomerIds),
+      $pesanPrefixes,
+      $activeStatuses
+    )
+      ->pluck('customer_id')
+      ->flip();
+
+    $invoicesByCustomer = Invoice::with('customer', 'paket')
+      ->where('status_id', 7)
+      ->whereMonth('jatuh_tempo', $bulan)
+      ->whereYear('jatuh_tempo', $tahun)
+      ->whereIn('customer_id', $batchCustomerIds)
+      ->get()
+      ->groupBy('customer_id');
 
     $dispatchedCount = 0;
+    $skippedCount = 0;
     $failedCount = 0;
-    $chat = new QontakServices();
-    $namaBulan = Carbon::create()->month((int) $bulan)->isoFormat('MMMM');
 
     foreach ($customersBatch as $customer) {
-      // PROTEKSI: Cek apakah sudah pernah kirim invoice sukses/pending untuk bulan & tahun ini
-      $alreadySent = DB::table('whats_log')
-        ->where('customer_id', $customer->id)
-        ->where('jenis_pesan', 'kirim_invoice')
-        ->where('pesan', 'like', "Invoice Global ({$namaBulan} {$tahun})%")
-        ->whereIn('status_pengiriman', ['sent', 'pending', 'delivered', 'read'])
-        ->exists();
-
-      if ($alreadySent) {
-        continue; // Skip jika sudah dikirim sebelumnya
+      if ($alreadySentMap->has($customer->id)) {
+        $skippedCount++;
+        continue;
       }
 
-      // Ambil invoice untuk customer ini
-      $invoiceGroup = Invoice::with('customer', 'paket')
-        ->where('status_id', 7)
-        ->whereMonth('jatuh_tempo', $bulan)
-        ->whereYear('jatuh_tempo', $tahun)
-        ->where('customer_id', $customer->id)
-        ->get();
-
-      if ($invoiceGroup->isEmpty())
+      $invoiceGroup = $invoicesByCustomer->get($customer->id);
+      if (!$invoiceGroup || $invoiceGroup->isEmpty()) {
+        $skippedCount++;
         continue;
-
-      $hasil = $chat->notifTagihanMassal($customer->no_hp, $invoiceGroup);
+      }
 
       $status = 'pending';
       $errorMessage = null;
+      $broadcastId = null;
 
-      if (isset($hasil['success']) && $hasil['success'] === false) {
+      try {
+        $hasil = $chat->notifTagihanMassal($customer->no_hp, $invoiceGroup, $template);
+
+        if (isset($hasil['success']) && $hasil['success'] === false) {
+          $status = 'failed';
+          $errorMessage = is_string($hasil['error'] ?? null)
+            ? $hasil['error']
+            : 'Internal Server Error';
+          $failedCount++;
+        } elseif (isset($hasil['status']) && in_array(strtolower((string) $hasil['status']), ['failed', 'error'], true)) {
+          $status = 'failed';
+          $errorMessage = $hasil['error']['message'] ?? $hasil['message'] ?? 'Message rejected';
+          $failedCount++;
+        } else {
+          $status = $hasil['status'] ?? 'pending';
+          $broadcastId = $hasil['message_id'] ?? null;
+          $dispatchedCount++;
+        }
+      } catch (\Throwable $e) {
         $status = 'failed';
-        $errorMessage = $hasil['error'] ?? 'Internal Server Error';
+        $errorMessage = $e->getMessage();
         $failedCount++;
-      } else if (isset($hasil['status']) && ($hasil['status'] === 'failed' || $hasil['status'] === 'error')) {
-        $status = 'failed';
-        $errorMessage = $hasil['error']['message'] ?? $hasil['message'] ?? 'Message rejected';
-        $failedCount++;
-      } else {
-        $dispatchedCount++;
+        Log::error("Gagal memproses globalInvoice untuk customer {$customer->id}: " . $e->getMessage());
       }
 
       // Logika Update Otomatis Field Cek Tabel Invoice
       $cekValue = ($status === 'failed') ? 0 : 1;
-      $invoiceIds = $invoiceGroup->pluck('id')->toArray();
+      $invoiceIds = $invoiceGroup->pluck('id')->all();
       Invoice::whereIn('id', $invoiceIds)->update(['cek' => $cekValue]);
 
-      // Catat ke log
       DB::table('whats_log')->insert([
         'customer_id' => $customer->id,
         'jenis_pesan' => 'kirim_invoice',
-        'pesan' => "Invoice Global ({$namaBulan} {$tahun})",
-        'qontak_broadcast_id' => $hasil['message_id'] ?? null,
+        'pesan' => "Invoice Global ({$namaBulanId} {$tahun})",
+        'qontak_broadcast_id' => $broadcastId,
         'status_pengiriman' => $status,
         'no_tujuan' => $customer->no_hp,
         'error_message' => $errorMessage,
         'created_at' => Carbon::now(),
-        'updated_at' => Carbon::now()
+        'updated_at' => Carbon::now(),
       ]);
 
-      // Jeda 100 milidetik per request untuk menghindari Qontak API rate limiting (anti-spam)
+      // Jeda 100 milidetik per request hanya saat memanggil Qontak API
       usleep(100000);
     }
 
     // Catat aktivitas jika batch pertama
-    if ($offset == 0) {
+    if ($offset === 0 && ($afterId === null || $afterId === 0)) {
       activity('Send Invoice')
         ->causedBy(auth()->user())
-        ->log(auth()->user()->name . " Memulai pengiriman invoice global batching ({$namaBulan} {$tahun})");
+        ->log(auth()->user()->name . " Memulai pengiriman invoice global batching ({$namaBulanId} {$tahun})");
     }
 
     return response()->json([
       'status' => 'success',
-      'processed' => count($customersBatch),
+      'processed' => $customersBatch->count(),
       'sent' => $dispatchedCount,
+      'skipped' => $skippedCount,
       'failed' => $failedCount,
-      'offset_next' => (int) $offset + count($customersBatch)
+      'offset_next' => $offset + $customersBatch->count(),
+      'last_id' => $customersBatch->last()?->id ?? $afterId,
+      'has_more' => $hasMore,
     ]);
   }
 

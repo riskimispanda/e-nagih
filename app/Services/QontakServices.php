@@ -22,7 +22,7 @@ class QontakServices
     $this->customer = $customer;
     $this->hmacUsername = config('qontak.MEKARI_CLIENT_ID');
     $this->hmacSecret = config('qontak.MEKARI_SECRET_ID');
-    $this->baseUrl = rtrim(config('qontak.MEKARI_API_BASE_URL'), '/');
+    $this->baseUrl = rtrim((string) config('qontak.MEKARI_API_BASE_URL'), '/');
     $this->channelId = config('qontak.CHANNEL_ID');
   }
 
@@ -84,15 +84,88 @@ class QontakServices
   }
 
   /**
+   * Collect required Mekari API credential keys that are missing or blank.
+   */
+  private function getMissingCredentials(): array
+  {
+    $required = [
+      'MEKARI_API_BASE_URL' => $this->baseUrl,
+      'MEKARI_CLIENT_ID' => $this->hmacUsername,
+      'MEKARI_SECRET_ID' => $this->hmacSecret,
+    ];
+
+    $missing = [];
+    foreach ($required as $envKey => $value) {
+      if (trim((string) $value) === '') {
+        $missing[] = $envKey;
+      }
+    }
+
+    return $missing;
+  }
+
+  /**
+   * Format 401 error message while preserving Mekari/Qontak error code and details.
+   */
+  private function formatUnauthorizedError(string $body, $decoded = null): string
+  {
+    $detailParts = [];
+
+    if (is_array($decoded)) {
+      foreach (['code', 'error'] as $codeKey) {
+        if (!empty($decoded[$codeKey]) && is_scalar($decoded[$codeKey])) {
+          $detailParts[] = (string) $decoded[$codeKey];
+        }
+      }
+
+      foreach (['message', 'error_description'] as $msgKey) {
+        if (!empty($decoded[$msgKey]) && is_scalar($decoded[$msgKey])) {
+          $detailParts[] = (string) $decoded[$msgKey];
+        }
+      }
+    }
+
+    $detail = !empty($detailParts)
+      ? implode(': ', array_unique($detailParts))
+      : trim($body);
+
+    $baseMessage = 'Autentikasi Mekari Qontak gagal (HTTP 401). Periksa MEKARI_CLIENT_ID dan MEKARI_SECRET_ID (HMAC) di .env atau status pemulihan API Mekari.';
+
+    return $detail !== ''
+      ? "{$baseMessage} Respons Mekari: {$detail}"
+      : $baseMessage;
+  }
+
+  /**
+   * Build configured HTTP client with Mekari timeouts and HMAC headers.
+   */
+  private function buildHttpRequest(array $headers)
+  {
+    $connectTimeout = max((int) config('qontak.CONNECT_TIMEOUT', 10), 1);
+    $timeout = max((int) config('qontak.TIMEOUT', 20), $connectTimeout);
+
+    return Http::connectTimeout($connectTimeout)
+      ->timeout($timeout)
+      ->withHeaders($headers);
+  }
+
+  /**
    * Make HTTP request with HMAC authentication
    */
   private function makeRequest($method, $endpoint, $data = [])
   {
     $url = $this->baseUrl . $endpoint;
-    $headers = $this->getHmacHeaders($method, $url);
 
     try {
-      $request = Http::withHeaders($headers);
+      $missingCredentials = $this->getMissingCredentials();
+      if (!empty($missingCredentials)) {
+        throw new Exception(
+          'Konfigurasi kredensial Qontak/Mekari belum lengkap: ' . implode(', ', $missingCredentials) . '. Periksa file .env dan bersihkan config cache.'
+        );
+      }
+
+      $headers = $this->getHmacHeaders($method, $url);
+      $request = $this->buildHttpRequest($headers);
 
       switch (strtoupper($method)) {
         case 'GET':
@@ -100,7 +173,7 @@ class QontakServices
             $url .= '?' . http_build_query($data);
             // Regenerate headers with query string
             $headers = $this->getHmacHeaders($method, $url);
-            $request = Http::withHeaders($headers);
+            $request = $this->buildHttpRequest($headers);
           }
           $response = $request->get($url);
           break;
@@ -146,10 +219,10 @@ class QontakServices
 
         // Handle specific authentication errors
         if ($response->status() === 401) {
-          $errorMessage = "Authentication failed: Invalid or expired access token. Please check your Qontak API credentials in the configuration.";
+          $errorMessage = $this->formatUnauthorizedError($response->body(), $response->json());
         }
 
-        throw new Exception($errorMessage);
+        throw new Exception($errorMessage, (int) $response->status());
       }
 
       $responseData = $response->json();
@@ -712,11 +785,16 @@ class QontakServices
     }
   }
 
-  public function notifTagihanMassal($to, $invoiceGroup)
+  public function notifTagihanMassal($to, $invoiceGroup, ?array $resolvedTemplate = null)
   {
     try {
       if ($invoiceGroup->isEmpty()) {
         throw new Exception('Grup invoice kosong');
+      }
+
+      $digitsOnly = preg_replace('/[^0-9]/', '', (string) $to);
+      if (empty($digitsOnly) || strlen($digitsOnly) < 10) {
+        throw new Exception('Nomor WhatsApp pelanggan tidak valid atau kurang dari 10 digit');
       }
 
       $firstInvoice = $invoiceGroup->first();
@@ -725,8 +803,12 @@ class QontakServices
         $firstInvoice->load('customer');
       }
 
-      // 1. Cari template berdasarkan nama
-      $template = $this->getTemplateByName('payment_invoice');
+      if (!$firstInvoice->customer) {
+        throw new Exception('Customer tidak ditemukan untuk invoice ini');
+      }
+
+      // 1. Cari template berdasarkan nama (pakai cache / pre-resolved template)
+      $template = $resolvedTemplate ?? $this->resolveTemplateByName('payment_invoice');
 
       if (!$template || !is_array($template) || !isset($template['id'])) {
         throw new Exception('Template konfirmasi pembayaran tidak ditemukan atau format tidak valid');
