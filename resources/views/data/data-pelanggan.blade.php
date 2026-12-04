@@ -163,7 +163,7 @@
 
 @section('content')
   @php
-    $isFilterActive = request()->filled('search') || request()->filled('agen_id') || (request()->filled('sort') && request('sort') !== 'default') || (request()->filled('per_page') && request('per_page') !== '10');
+    $isFilterActive = request()->filled('search') || request()->filled('agen_id') || request()->filled('olt_id') || (request()->filled('sort') && request('sort') !== 'default') || (request()->filled('per_page') && request('per_page') !== '10');
 
     // Nomor halaman untuk pagination (maks. 5 tombol + elipsis)
     $currentPage = $data->currentPage();
@@ -471,17 +471,19 @@
 
         <!-- Collapse Container for Filters -->
         <div class="collapse {{ $isFilterActive ? 'show' : '' }} mt-4" id="filterCollapse">
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <search class="block rounded-2xl border border-slate-200 bg-slate-50/60 p-4" aria-label="Filter dan pencarian pelanggan">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
               <!-- Pencarian -->
               <div class="md:col-span-2 min-w-0">
                 <label for="searchCustomer" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Pencarian</label>
                 <div class="flex items-stretch h-10 rounded-xl border border-slate-200 bg-white overflow-hidden transition-all focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/15">
-                  <input type="text" id="searchCustomer" placeholder="Cari pelanggan, alamat, hp, atau usersecret..."
+                  <input type="search" id="searchCustomer" name="search"
+                    autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search"
+                    placeholder="Cari nama, alamat, hp, usersecret, atau OLT/ODP..."
                     class="flex-1 min-w-0 px-3 text-xs font-medium text-slate-700 bg-transparent border-0 outline-none placeholder-slate-400">
-                  <button type="button" id="searchButton" title="Cari"
+                  <button type="button" id="searchButton" title="Cari" aria-label="Cari pelanggan"
                     class="shrink-0 px-4 bg-indigo-600 hover:bg-indigo-700 text-white border-0 cursor-pointer transition-colors">
-                    <i class="bx bx-search text-base"></i>
+                    <i class="bx bx-search text-base" aria-hidden="true"></i>
                   </button>
                 </div>
               </div>
@@ -489,7 +491,7 @@
               <!-- Agen -->
               <div class="min-w-0">
                 <label for="agenSelect" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Agen</label>
-                <select id="agenSelect"
+                <select id="agenSelect" name="agen_id"
                   class="filter-select w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all cursor-pointer">
                   <option value="">Semua Agen</option>
                   @foreach ($agents as $agent)
@@ -500,10 +502,24 @@
                 </select>
               </div>
 
+              <!-- OLT -->
+              <div class="min-w-0">
+                <label for="oltSelect" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">OLT</label>
+                <select id="oltSelect" name="olt_id"
+                  class="filter-select w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all cursor-pointer">
+                  <option value="">Semua OLT</option>
+                  @foreach ($olts ?? [] as $olt)
+                    <option value="{{ $olt->id }}" {{ (isset($olt_id) && (string) $olt_id === (string) $olt->id) ? 'selected' : '' }}>
+                      {{ $olt->nama_lokasi }}
+                    </option>
+                  @endforeach
+                </select>
+              </div>
+
               <!-- Urutkan Berdasarkan -->
               <div id="tutorial-sort-container" class="min-w-0">
                 <label for="sortSelect" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Urutkan Berdasarkan</label>
-                <select id="sortSelect"
+                <select id="sortSelect" name="sort"
                   class="filter-select w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all cursor-pointer">
                   <option value="default">Default</option>
                   <option value="name-asc">Nama A-Z</option>
@@ -639,7 +655,7 @@
                 </div>
               </div>
             </div>
-          </div>
+          </search>
         </div>
 
         <!-- WebSocket Connection Status (hidden) -->
@@ -656,22 +672,23 @@
         </div>
 
         <!-- Table -->
-        <div class="overflow-x-auto mb-2 mt-4">
-          <table class="w-full min-w-[1080px] text-left border-collapse" id="customerTable">
+        <div class="overflow-x-auto mb-2 mt-4" tabindex="0" role="region" aria-label="Tabel Data Pelanggan">
+          <table class="w-full min-w-[1160px] text-left border-collapse" id="customerTable">
             <thead>
               <tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th class="py-3 px-4 w-12 text-center">No</th>
-                <th class="py-3 px-4 text-center w-40">Aksi</th>
-                <th class="py-3 px-4">Nama</th>
-                <th class="py-3 px-3">Telp.</th>
-                <th class="py-3 px-3 text-center">PIC</th>
-                <th class="py-3 px-3 text-center">ODP</th>
-                <th class="py-3 px-3 text-center">Paket</th>
-                <th class="py-3 px-3 text-center">Status</th>
-                <th class="py-3 px-3 text-center">Tanggal Installasi</th>
-                <th class="py-3 px-3 text-center">History Pembayaran</th>
-                <th class="py-3 px-3 text-center">Pembayaran Terakhir</th>
-                <th class="py-3 px-4 text-center">Remote IP</th>
+                <th scope="col" class="py-3 px-4 w-12 text-center">No</th>
+                <th scope="col" class="py-3 px-4 text-center w-40">Aksi</th>
+                <th scope="col" class="py-3 px-4">Nama</th>
+                <th scope="col" class="py-3 px-3">Telp.</th>
+                <th scope="col" class="py-3 px-3 text-center">PIC</th>
+                <th scope="col" class="py-3 px-3 text-center">OLT</th>
+                <th scope="col" class="py-3 px-3 text-center">ODP</th>
+                <th scope="col" class="py-3 px-3 text-center">Paket</th>
+                <th scope="col" class="py-3 px-3 text-center">Status</th>
+                <th scope="col" class="py-3 px-3 text-center">Tanggal Installasi</th>
+                <th scope="col" class="py-3 px-3 text-center">History Pembayaran</th>
+                <th scope="col" class="py-3 px-3 text-center">Pembayaran Terakhir</th>
+                <th scope="col" class="py-3 px-4 text-center">Remote IP</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-xs text-slate-700" id="customerTableBody">
@@ -724,6 +741,20 @@
 
                   <!-- PIC -->
                   <td class="py-3 px-3 text-center font-semibold text-slate-700">{{ $item->agen->name ?? '-' }}</td>
+
+                  <!-- OLT -->
+                  <td class="py-3 px-3 text-center whitespace-nowrap">
+                    @php
+                      $oltName = $item->odp?->odc?->olt?->nama_lokasi;
+                    @endphp
+                    @if($oltName)
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/60">
+                        <i class="bx bx-server text-sm" aria-hidden="true"></i>{{ $oltName }}
+                      </span>
+                    @else
+                      <span class="text-slate-300 font-medium">-</span>
+                    @endif
+                  </td>
 
                   <!-- ODP -->
                   <td class="py-3 px-3 text-center">
@@ -818,7 +849,7 @@
 
               <!-- Total Pendapatan -->
               <tr class="bg-slate-50 border-t-2 border-slate-200">
-                <td colspan="12" class="py-3.5 px-4">
+                <td colspan="13" class="py-3.5 px-4">
                   <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
                     <i class="bx bx-wallet text-emerald-600"></i> Total Pendapatan:
                     <span class="font-black text-emerald-700">Rp {{ number_format($totalPendapatan, 0, ',', '.') }}</span>
@@ -1297,6 +1328,7 @@
       const sortSelect = document.getElementById('sortSelect');
       const pageSizeSelect = document.getElementById('pageSize');
       const agenSelect = document.getElementById('agenSelect');
+      const oltSelect = document.getElementById('oltSelect');
 
       // Set current values from URL parameters
       const urlParams = new URLSearchParams(window.location.search);
@@ -1305,6 +1337,9 @@
       pageSizeSelect.value = urlParams.get('per_page') || '10';
       if (agenSelect) {
         agenSelect.value = urlParams.get('agen_id') || '';
+      }
+      if (oltSelect) {
+        oltSelect.value = urlParams.get('olt_id') || '';
       }
 
       // Function to update URL and reload page
@@ -1327,6 +1362,10 @@
           params.set('agen_id', agenSelect.value);
         }
 
+        if (oltSelect && oltSelect.value) {
+          params.set('olt_id', oltSelect.value);
+        }
+
         const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
         window.location.href = newUrl;
       }
@@ -1340,6 +1379,7 @@
       searchButton.addEventListener('click', performSearch);
 
       searchInput.addEventListener('keyup', function (event) {
+        if (event.isComposing) return;
         if (event.key === 'Enter') {
           performSearch();
         }
@@ -1362,20 +1402,22 @@
       // Page size change
       pageSizeSelect.addEventListener('change', updatePage);
 
-      // Initialize Tom Select for Agent Filter
-      if (agenSelect) {
+      // Initialize Tom Select for Agent & OLT Filters
+      const filterSelectTargets = [agenSelect, oltSelect];
+      filterSelectTargets.forEach((selectEl) => {
+        if (!selectEl) return;
         if (typeof TomSelect !== 'undefined') {
-          new TomSelect('#agenSelect', {
+          new TomSelect(selectEl, {
             create: false,
             allowEmptyOption: true,
-            onChange: function (value) {
+            onChange: function () {
               updatePage();
             }
           });
         } else {
-          agenSelect.addEventListener('change', updatePage);
+          selectEl.addEventListener('change', updatePage);
         }
-      }
+      });
 
       // Initialize tooltips
       const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));

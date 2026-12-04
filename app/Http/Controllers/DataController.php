@@ -79,8 +79,14 @@ class DataController extends Controller
           ->orWhereHas('paket', function ($p) use ($search) {
             $p->where('nama_paket', 'like', '%' . $search . '%');
           })
-          ->orWhereHas('odp.odc.olt', function ($p) use ($search) {
+          ->orWhereHas('odp', function ($p) use ($search) {
             $p->where('nama_odp', 'like', '%' . $search . '%');
+          })
+          ->orWhereHas('odp.odc', function ($p) use ($search) {
+            $p->where('nama_odc', 'like', '%' . $search . '%');
+          })
+          ->orWhereHas('odp.odc.olt', function ($p) use ($search) {
+            $p->where('nama_lokasi', 'like', '%' . $search . '%');
           })
           ->orWhereHas('agen', function ($p) use ($search) {
             $p->where('name', 'like', '%' . $search . '%');
@@ -381,6 +387,8 @@ class DataController extends Controller
       'fasum' => $fasum,
       'agents' => User::where('roles_id', 6)->get(),
       'agen_id' => $agen_id,
+      'olts' => Lokasi::orderBy('nama_lokasi')->get(['id', 'nama_lokasi']),
+      'olt_id' => $request->get('olt_id'),
     ]);
   }
 
