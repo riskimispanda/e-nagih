@@ -165,6 +165,113 @@ class TripayServices
     return $decoded ?: ['success' => false, 'message' => 'Invalid response from Tripay', 'data' => null];
   }
 
+  /**
+   * Ambil daftar transaksi merchant dari API Tripay (GET /merchant/transactions).
+   *
+   * @param array $params Parameter filter opsional: page, per_page (maks 50), sort, reference, merchant_ref, method, status
+   * @param bool $forceRefresh Lewati cache 30 detik bila true
+   * @return array{success: bool, message: string, data: array, pagination: ?array, http_code: int}
+   */
+  public function getMerchantTransactions(array $params = [], bool $forceRefresh = false): array
+  {
+    $this->lastError = null;
+
+    $query = [
+      'page' => max(1, (int) ($params['page'] ?? 1)),
+      'per_page' => min(50, max(1, (int) ($params['per_page'] ?? 25))),
+      'sort' => in_array(strtolower((string) ($params['sort'] ?? 'desc')), ['asc', 'desc'], true)
+        ? strtolower((string) ($params['sort'] ?? 'desc'))
+        : 'desc',
+    ];
+
+    $reference = trim((string) ($params['reference'] ?? ''));
+    if ($reference !== '') {
+      $query['reference'] = $reference;
+    }
+
+    $merchantRef = trim((string) ($params['merchant_ref'] ?? ''));
+    if ($merchantRef !== '') {
+      $query['merchant_ref'] = $merchantRef;
+    }
+
+    $method = strtoupper(trim((string) ($params['method'] ?? '')));
+    if ($method !== '') {
+      $query['method'] = $method;
+    }
+
+    $status = strtoupper(trim((string) ($params['status'] ?? '')));
+    if (in_array($status, ['UNPAID', 'PAID', 'EXPIRED', 'FAILED', 'REFUND'], true)) {
+      $query['status'] = $status;
+    }
+
+    $cacheKey = 'tripay_merchant_tx_' . config('tripay.merchant_code') . '_' . md5(json_encode($query));
+
+    if (!$forceRefresh) {
+      $cached = Cache::get($cacheKey);
+      if (is_array($cached) && ($cached['success'] ?? false)) {
+        return $cached;
+      }
+    }
+
+    $baseUrl = rtrim((string) config('tripay.base_url'), '/');
+    $url = $baseUrl . '/merchant/transactions?' . http_build_query($query);
+
+    $result = $this->httpRequest($url);
+
+    if ($result['errno']) {
+      $message = $result['error'] . ' (errno ' . $result['errno'] . ')';
+      $this->lastError = $message;
+      Log::error('Tripay Merchant Transactions Error', [
+        'errno' => $result['errno'],
+        'error' => $result['error'],
+        'http_code' => $result['httpCode'],
+        'query' => $query,
+      ]);
+
+      return [
+        'success' => false,
+        'message' => 'Gagal terhubung ke server Tripay: ' . $message,
+        'data' => [],
+        'pagination' => null,
+        'http_code' => $result['httpCode'],
+      ];
+    }
+
+    $decoded = json_decode($result['body'], true);
+
+    if (!is_array($decoded) || !($decoded['success'] ?? false)) {
+      $message = is_array($decoded) && !empty($decoded['message'])
+        ? $decoded['message']
+        : 'Respon tidak valid dari API Tripay (HTTP ' . $result['httpCode'] . ')';
+      $this->lastError = $message;
+      Log::warning('Tripay Merchant Transactions Failed', [
+        'http_code' => $result['httpCode'],
+        'query' => $query,
+        'response' => $result['body'],
+      ]);
+
+      return [
+        'success' => false,
+        'message' => $message,
+        'data' => [],
+        'pagination' => null,
+        'http_code' => $result['httpCode'],
+      ];
+    }
+
+    $payload = [
+      'success' => true,
+      'message' => (string) ($decoded['message'] ?? 'Success'),
+      'data' => is_array($decoded['data'] ?? null) ? $decoded['data'] : [],
+      'pagination' => is_array($decoded['pagination'] ?? null) ? $decoded['pagination'] : null,
+      'http_code' => $result['httpCode'],
+    ];
+
+    Cache::put($cacheKey, $payload, now()->addSeconds(30));
+
+    return $payload;
+  }
+
 
   public function getPaymentChannels(): array
   {

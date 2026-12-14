@@ -27,6 +27,7 @@ use Exception;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\CustomerAgen;
 use App\Services\QontakServices;
+use App\Services\TripayServices;
 
 
 class KeuanganController extends Controller
@@ -3721,6 +3722,426 @@ class KeuanganController extends Controller
       'offset_next' => $offset + $customersBatch->count(),
       'last_id' => $customersBatch->last()?->id ?? $afterId,
       'has_more' => $hasMore,
+    ]);
+  }
+
+  /**
+   * Halaman mandiri daftar transaksi Tripay dan rekonsiliasi NBilling (/transaksi-tripay).
+   */
+  public function transaksiTripayPage(Request $request)
+  {
+    $merchantCode = (string) config('tripay.merchant_code', '');
+    $baseUrl = (string) config('tripay.base_url', '');
+    $isSandbox = str_contains(strtolower($baseUrl), 'sandbox');
+
+    return view('keuangan.transaksi-tripay', [
+      'users' => auth()->user(),
+      'roles' => auth()->user()->roles,
+      'merchantCode' => $merchantCode,
+      'isSandbox' => $isSandbox,
+      'initialFilters' => [
+        'status' => strtoupper(trim((string) $request->query('status', ''))),
+        'method' => strtoupper(trim((string) $request->query('method', ''))),
+        'reference' => trim((string) $request->query('reference', '')),
+        'merchant_ref' => trim((string) $request->query('merchant_ref', '')),
+      ],
+    ]);
+  }
+
+  /**
+   * Ambil daftar transaksi dari API Tripay dan cocokkan otomatis dengan invoice & pembayaran NBilling.
+   */
+  public function getTripayTransactions(Request $request, TripayServices $tripayServices)
+  {
+    $params = [
+      'page' => $request->get('page', 1),
+      'per_page' => $request->get('per_page', 25),
+      'sort' => $request->get('sort', 'desc'),
+      'reference' => $request->get('reference'),
+      'merchant_ref' => $request->get('merchant_ref'),
+      'method' => $request->get('method'),
+      'status' => $request->get('status'),
+    ];
+    $forceRefresh = filter_var($request->get('force_refresh', false), FILTER_VALIDATE_BOOLEAN);
+
+    $response = $tripayServices->getMerchantTransactions($params, $forceRefresh);
+
+    if (!($response['success'] ?? false)) {
+      return response()->json([
+        'success' => false,
+        'message' => $response['message'] ?? 'Gagal mengambil daftar transaksi dari Tripay.',
+        'data' => [],
+        'pagination' => null,
+        'summary' => [
+          'total_shown' => 0,
+          'paid_count' => 0,
+          'missing_local_count' => 0,
+          'synced_count' => 0,
+          'mismatch_count' => 0,
+          'paid_amount_received' => 0,
+        ],
+      ], 502);
+    }
+
+    $transactions = $response['data'] ?? [];
+    $references = [];
+    $merchantRefs = [];
+    $parsedInvoiceIds = [];
+
+    foreach ($transactions as $tx) {
+      if (!empty($tx['reference'])) {
+        $references[] = (string) $tx['reference'];
+      }
+      if (!empty($tx['merchant_ref'])) {
+        $mRef = (string) $tx['merchant_ref'];
+        $merchantRefs[] = $mRef;
+        if (preg_match('/^INV-(\d+)-\d+$/i', $mRef, $matches)) {
+          $parsedInvoiceIds[] = (int) $matches[1];
+        }
+      }
+    }
+
+    $references = array_values(array_unique($references));
+    $merchantRefs = array_values(array_unique($merchantRefs));
+    $parsedInvoiceIds = array_values(array_unique($parsedInvoiceIds));
+
+    $matchedInvoices = collect();
+    if (!empty($references) || !empty($merchantRefs) || !empty($parsedInvoiceIds)) {
+      $matchedInvoices = Invoice::with([
+        'customer' => function ($q) {
+          $q->withTrashed();
+        },
+        'paket',
+        'pembayaran',
+      ])
+        ->where(function ($q) use ($references, $merchantRefs, $parsedInvoiceIds) {
+          if (!empty($references)) {
+            $q->orWhereIn('reference', $references);
+          }
+          if (!empty($merchantRefs)) {
+            $q->orWhereIn('merchant_ref', $merchantRefs);
+          }
+          if (!empty($parsedInvoiceIds)) {
+            $q->orWhereIn('id', $parsedInvoiceIds);
+          }
+        })
+        ->get();
+    }
+
+    $byReference = [];
+    $byMerchantRef = [];
+    $byId = [];
+    foreach ($matchedInvoices as $inv) {
+      if (!empty($inv->reference)) {
+        $byReference[$inv->reference] = $inv;
+      }
+      if (!empty($inv->merchant_ref)) {
+        $byMerchantRef[$inv->merchant_ref] = $inv;
+      }
+      $byId[$inv->id] = $inv;
+    }
+
+    $summary = [
+      'total_shown' => count($transactions),
+      'paid_count' => 0,
+      'missing_local_count' => 0,
+      'synced_count' => 0,
+      'mismatch_count' => 0,
+      'paid_amount_received' => 0,
+    ];
+
+    $mapped = [];
+    foreach ($transactions as $tx) {
+      $ref = (string) ($tx['reference'] ?? '');
+      $mRef = (string) ($tx['merchant_ref'] ?? '');
+      $txStatus = strtoupper((string) ($tx['status'] ?? 'UNKNOWN'));
+      $amount = (float) ($tx['amount'] ?? 0);
+      $totalFee = (float) ($tx['total_fee'] ?? 0);
+      $amountReceived = isset($tx['amount_received']) && $tx['amount_received'] !== null
+        ? (float) $tx['amount_received']
+        : $amount;
+
+      $invoice = null;
+      if ($ref !== '' && isset($byReference[$ref])) {
+        $invoice = $byReference[$ref];
+      } elseif ($mRef !== '' && isset($byMerchantRef[$mRef])) {
+        $invoice = $byMerchantRef[$mRef];
+      } elseif ($mRef !== '' && preg_match('/^INV-(\d+)-\d+$/i', $mRef, $matches) && isset($byId[(int) $matches[1]])) {
+        $invoice = $byId[(int) $matches[1]];
+      }
+
+      $localPayment = $invoice ? $invoice->pembayaran->sortByDesc('id')->first() : null;
+
+      if ($txStatus === 'PAID') {
+        $summary['paid_count']++;
+        $summary['paid_amount_received'] += $amountReceived;
+      }
+
+      if (!$invoice) {
+        $syncStatus = 'invoice_not_found';
+      } elseif ($txStatus !== 'PAID') {
+        $syncStatus = 'not_paid';
+      } elseif ((int) $invoice->status_id !== 8 || !$localPayment) {
+        $syncStatus = 'missing_local';
+        $summary['missing_local_count']++;
+      } else {
+        $localPaid = (float) ($localPayment->jumlah_bayar ?? 0);
+        $expectedInvoice = max(
+          (float) ($invoice->tagihan ?? 0)
+          + (float) ($invoice->tambahan ?? 0)
+          + (float) ($invoice->tunggakan ?? 0)
+          - (float) ($invoice->saldo ?? 0),
+          0
+        );
+        $matchesReceived = abs($localPaid - $amountReceived) <= 1;
+        $matchesExpected = abs($localPaid - $expectedInvoice) <= 1;
+
+        if ($matchesReceived || $matchesExpected) {
+          $syncStatus = 'synced';
+          $summary['synced_count']++;
+        } else {
+          $syncStatus = 'amount_mismatch';
+          $summary['mismatch_count']++;
+        }
+      }
+
+      $mapped[] = [
+        'reference' => $ref,
+        'merchant_ref' => $mRef,
+        'payment_method' => (string) ($tx['payment_method'] ?? ''),
+        'payment_name' => (string) ($tx['payment_name'] ?? $tx['payment_method'] ?? '-'),
+        'customer_name' => (string) ($tx['customer_name'] ?? '-'),
+        'customer_email' => $tx['customer_email'] ?? null,
+        'customer_phone' => $tx['customer_phone'] ?? null,
+        'amount' => $amount,
+        'fee_merchant' => (float) ($tx['fee_merchant'] ?? 0),
+        'fee_customer' => (float) ($tx['fee_customer'] ?? 0),
+        'total_fee' => $totalFee,
+        'amount_received' => $amountReceived,
+        'status' => $txStatus,
+        'checkout_url' => $tx['checkout_url'] ?? null,
+        'created_at' => !empty($tx['created_at']) ? Carbon::createFromTimestamp((int) $tx['created_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
+        'paid_at' => !empty($tx['paid_at']) ? Carbon::createFromTimestamp((int) $tx['paid_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
+        'expired_at' => !empty($tx['expired_at']) ? Carbon::createFromTimestamp((int) $tx['expired_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
+        'sync_status' => $syncStatus,
+        'can_sync' => $syncStatus === 'missing_local',
+        'local_invoice' => $invoice ? [
+          'id' => $invoice->id,
+          'customer_id' => $invoice->customer_id,
+          'customer_name' => $invoice->customer->nama_customer ?? '-',
+          'customer_trashed' => $invoice->customer ? $invoice->customer->trashed() : false,
+          'paket_name' => $invoice->paket->nama_paket ?? '-',
+          'status_id' => (int) $invoice->status_id,
+          'jatuh_tempo' => $invoice->jatuh_tempo,
+        ] : null,
+        'local_payment' => $localPayment ? [
+          'id' => $localPayment->id,
+          'jumlah_bayar' => (float) $localPayment->jumlah_bayar,
+          'tanggal_bayar' => $localPayment->tanggal_bayar,
+          'metode_bayar' => $localPayment->metode_bayar,
+        ] : null,
+      ];
+    }
+
+    return response()->json([
+      'success' => true,
+      'message' => $response['message'] ?? 'Success',
+      'data' => $mapped,
+      'pagination' => $response['pagination'] ?? null,
+      'summary' => $summary,
+    ]);
+  }
+
+  /**
+   * Sinkronisasi manual transaksi Tripay berstatus PAID ke NBilling (idempoten, tanpa kirim notifikasi WA).
+   */
+  public function syncTripayTransaction(Request $request, TripayServices $tripayServices)
+  {
+    $validated = $request->validate([
+      'reference' => 'required|string|max:120',
+    ]);
+
+    $reference = trim($validated['reference']);
+    $detail = $tripayServices->getTransactionDetails($reference);
+
+    if (!($detail['success'] ?? false) || empty($detail['data']) || !is_array($detail['data'])) {
+      return response()->json([
+        'success' => false,
+        'message' => $detail['message'] ?? 'Gagal memverifikasi detail transaksi dari Tripay.',
+      ], 422);
+    }
+
+    $trx = $detail['data'];
+    $status = strtoupper((string) ($trx['status'] ?? ''));
+    if ($status !== 'PAID') {
+      return response()->json([
+        'success' => false,
+        'message' => "Transaksi {$reference} berstatus {$status}. Hanya transaksi berstatus PAID yang dapat disinkronkan.",
+      ], 422);
+    }
+
+    $trxReference = (string) ($trx['reference'] ?? $reference);
+    $trxMerchantRef = (string) ($trx['merchant_ref'] ?? '');
+
+    $invoiceId = Invoice::where('reference', $trxReference)->value('id');
+    if (!$invoiceId && $trxMerchantRef !== '') {
+      $invoiceId = Invoice::where('merchant_ref', $trxMerchantRef)->value('id');
+    }
+    if (!$invoiceId && $trxMerchantRef !== '' && preg_match('/^INV-(\d+)-\d+$/i', $trxMerchantRef, $matches)) {
+      $invoiceId = Invoice::whereKey((int) $matches[1])->value('id');
+    }
+
+    if (!$invoiceId) {
+      return response()->json([
+        'success' => false,
+        'message' => "Invoice lokal tidak ditemukan untuk transaksi {$trxReference} ({$trxMerchantRef}).",
+      ], 404);
+    }
+
+    $result = DB::transaction(function () use ($invoiceId, $trx, $trxReference, $trxMerchantRef) {
+      $invoice = Invoice::with([
+        'customer' => function ($q) {
+          $q->withTrashed()->with(['paket', 'router']);
+        },
+        'paket',
+      ])
+        ->whereKey($invoiceId)
+        ->lockForUpdate()
+        ->first();
+
+      if (!$invoice) {
+        return ['not_found' => true];
+      }
+
+      $existingPayment = Pembayaran::where('invoice_id', $invoice->id)->first();
+      if ((int) $invoice->status_id === 8 || $existingPayment) {
+        return [
+          'already_synced' => true,
+          'invoice_id' => $invoice->id,
+          'pembayaran_id' => $existingPayment?->id,
+        ];
+      }
+
+      $amountToRecord = isset($trx['amount_received']) && $trx['amount_received'] !== null
+        ? (float) $trx['amount_received']
+        : (float) ($trx['amount'] ?? 0);
+      $metodeBayar = (string) ($trx['payment_name'] ?? $trx['payment_method'] ?? 'Tripay');
+      $paidAt = !empty($trx['paid_at'])
+        ? Carbon::createFromTimestamp((int) $trx['paid_at'])->timezone('Asia/Jakarta')
+        : now();
+      $customer = $invoice->customer;
+      $customerName = $customer->nama_customer ?? ($trx['customer_name'] ?? 'Pelanggan');
+
+      $invoice->update([
+        'status_id' => 8,
+        'reference' => $trxReference,
+        'merchant_ref' => $trxMerchantRef !== '' ? $trxMerchantRef : $invoice->merchant_ref,
+        'metode_bayar' => $metodeBayar,
+      ]);
+
+      $pembayaran = Pembayaran::create([
+        'invoice_id' => $invoice->id,
+        'status_id' => 8,
+        'jumlah_bayar' => $amountToRecord,
+        'metode_bayar' => $metodeBayar,
+        'keterangan' => 'Sinkronisasi Tripay (' . $trxReference . ') - ' . $customerName . ' via ' . $metodeBayar,
+        'tanggal_bayar' => $paidAt->toDateString(),
+        'tipe_pembayaran' => Pembayaran::TIPE_REGULER,
+        'saldo' => $invoice->saldo ?? 0,
+      ]);
+
+      Kas::create([
+        'debit' => $amountToRecord,
+        'kas_id' => 1,
+        'tanggal_kas' => $paidAt,
+        'keterangan' => 'Pembayaran langganan dari ' . $customerName . ' via ' . $metodeBayar . ' (Sync Tripay ' . $trxReference . ')',
+        'status_id' => 3,
+      ]);
+
+      // Buat invoice bulan depan jika belum tersedia
+      if ($invoice->jatuh_tempo && $customer && !$customer->trashed()) {
+        $bulanDepan = Carbon::parse($invoice->jatuh_tempo)->addMonthsNoOverflow(1);
+        $sudahAda = Invoice::where('customer_id', $invoice->customer_id)
+          ->whereMonth('jatuh_tempo', $bulanDepan->month)
+          ->whereYear('jatuh_tempo', $bulanDepan->year)
+          ->exists();
+
+        if (!$sudahAda) {
+          Invoice::create([
+            'customer_id' => $invoice->customer_id,
+            'tagihan' => $invoice->paket->harga ?? $customer->paket->harga ?? 0,
+            'paket_id' => $customer->paket_id ?? $invoice->paket_id,
+            'tambahan' => 0,
+            'status_id' => 7,
+            'jatuh_tempo' => $bulanDepan->copy()->endOfMonth()->setTime(23, 59, 59),
+            'tanggal_blokir' => $invoice->tanggal_blokir,
+            'metode_bayar' => $metodeBayar,
+          ]);
+        }
+      }
+
+      activity('payment')
+        ->performedOn($invoice)
+        ->causedBy(auth()->user())
+        ->log('Sinkronisasi transaksi Tripay ' . $trxReference . ' untuk ' . $customerName . ' oleh ' . (auth()->user()->name ?? 'Sistem'));
+
+      return [
+        'already_synced' => false,
+        'invoice_id' => $invoice->id,
+        'pembayaran_id' => $pembayaran->id,
+        'jumlah_bayar' => $amountToRecord,
+        'customer' => $customer,
+      ];
+    });
+
+    if ($result['not_found'] ?? false) {
+      return response()->json([
+        'success' => false,
+        'message' => 'Invoice lokal tidak ditemukan.',
+      ], 404);
+    }
+
+    if ($result['already_synced'] ?? false) {
+      return response()->json([
+        'success' => true,
+        'already_synced' => true,
+        'message' => 'Transaksi ini sudah tercatat lunas di NBilling.',
+        'data' => [
+          'invoice_id' => $result['invoice_id'],
+          'pembayaran_id' => $result['pembayaran_id'],
+        ],
+      ]);
+    }
+
+    // Unblock Mikrotik di luar transaksi DB jika customer masih berstatus isolir (9)
+    $customer = $result['customer'] ?? null;
+    if ($customer && !$customer->trashed() && (int) $customer->status_id === 9) {
+      try {
+        if ($customer->router && $customer->paket) {
+          $mikrotik = new MikrotikServices();
+          $client = MikrotikServices::connect($customer->router);
+          $mikrotik->removeActiveConnections($client, $customer->usersecret);
+          $mikrotik->unblokUser($client, $customer->usersecret, $customer->paket->paket_name);
+        }
+        $customer->update(['status_id' => 3]);
+      } catch (Exception $e) {
+        Log::error('Gagal unblock customer saat sync transaksi Tripay', [
+          'customer_id' => $customer->id,
+          'reference' => $trxReference,
+          'error' => $e->getMessage(),
+        ]);
+      }
+    }
+
+    return response()->json([
+      'success' => true,
+      'already_synced' => false,
+      'message' => "Transaksi {$trxReference} berhasil disinkronkan ke Pembayaran NBilling.",
+      'data' => [
+        'invoice_id' => $result['invoice_id'],
+        'pembayaran_id' => $result['pembayaran_id'],
+        'jumlah_bayar' => $result['jumlah_bayar'],
+      ],
     ]);
   }
 }

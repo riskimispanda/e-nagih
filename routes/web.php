@@ -887,6 +887,15 @@ Route::middleware(['auth'])->group(function () {
   Route::get('/data/pembayaran/ajax', [KeuanganController::class, 'getPembayaranAjaxData'])
     ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
     ->name('pembayaran.ajax');
+  Route::get('/transaksi-tripay', [KeuanganController::class, 'transaksiTripayPage'])
+    ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
+    ->name('transaksi-tripay.index');
+  Route::get('/data/pembayaran/tripay-transactions', [KeuanganController::class, 'getTripayTransactions'])
+    ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
+    ->name('pembayaran.tripay-transactions');
+  Route::post('/data/pembayaran/tripay-sync', [KeuanganController::class, 'syncTripayTransaction'])
+    ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
+    ->name('pembayaran.tripay-sync');
   Route::get('/dashboard/keuangan', [KeuanganController::class, 'dashboardKeuangan'])
     ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
     ->name('dashboard-keuangan');
