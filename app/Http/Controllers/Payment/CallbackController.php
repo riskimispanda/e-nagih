@@ -11,6 +11,7 @@ use App\Models\Kas;
 use App\Models\Customer;
 use App\Services\MikrotikServices;
 use App\Services\ChatServices;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Exception;
@@ -75,13 +76,25 @@ class CallbackController extends Controller
         return $this->jsonError('Missing required fields in callback data');
       }
 
-      $reference = $payload['reference'];     // ID unik dari Tripay
-      $merchantRef = $payload['merchant_ref'];  // ID invoice lokal
+      $reference = (string) ($payload['reference'] ?? '');     // ID unik dari Tripay
+      $merchantRef = (string) ($payload['merchant_ref'] ?? '');  // ID invoice lokal
       $status = strtoupper((string) $payload['status']);
 
 
-      // Ambil invoice berdasarkan merchant_ref (pastikan kolom sesuai DB: merchant_ref / kode_invoice)
-      $invoice = Invoice::where('merchant_ref', $merchantRef)->first();
+      // Ambil invoice berdasarkan reference, merchant_ref, atau fallback pola INV-{id}-{customer_id}
+      $invoice = null;
+      if ($reference !== '') {
+        $invoice = Invoice::where('reference', $reference)->first();
+      }
+      if (!$invoice && $merchantRef !== '') {
+        $invoice = Invoice::where('merchant_ref', $merchantRef)->first();
+      }
+      if (!$invoice && $merchantRef !== '' && preg_match('/^INV-(\d+)-(\d+)$/i', $merchantRef, $matches)) {
+        $invoice = Invoice::where('id', (int) $matches[1])
+          ->where('customer_id', (int) $matches[2])
+          ->first();
+      }
+
       if (!$invoice) {
         Log::warning('Invoice not found', [
           'merchant_ref' => $merchantRef,
@@ -91,27 +104,41 @@ class CallbackController extends Controller
         return $this->jsonError('No invoice found: ' . $merchantRef);
       }
 
-      // Cek apakah sudah diproses
-      if ($invoice->status_id == 8) {
-        Log::info('Invoice already processed', ['reference' => $reference]);
+      // Cek cepat apakah sudah lunas sebelum memproses
+      if ((int) $invoice->status_id === 8) {
+        Log::info('Invoice already processed', ['reference' => $reference, 'invoice_id' => $invoice->id]);
         return Response::json(['success' => true, 'message' => 'Already processed']);
       }
 
       // Proses status pembayaran
       switch ($status) {
         case 'PAID':
-          $this->handlePaid($invoice, (object) $data);
-          Log::info('Invoice marked as paid', ['reference' => $reference, 'Nama Customer' => $invoice->customer->nama_customer]);
+          $processed = $this->handlePaid($invoice, (object) $data);
+          if ($processed) {
+            Log::info('Invoice marked as paid', ['reference' => $reference, 'Nama Customer' => $invoice->customer->nama_customer ?? null]);
+          } else {
+            Log::info('Invoice already processed under lock', ['reference' => $reference, 'invoice_id' => $invoice->id]);
+          }
           break;
 
         case 'EXPIRED':
-          $invoice->update(['status_id' => 7]);
-          Log::info('Invoice expired', ['reference' => $reference]);
+          if (empty($invoice->reference) || $invoice->reference === $reference) {
+            $invoice->update(['status_id' => 7]);
+            if ($reference !== '') {
+              Cache::forget('tripay_active_tx_' . md5($reference));
+            }
+          }
+          Log::info('Invoice expired', ['reference' => $reference, 'invoice_id' => $invoice->id]);
           break;
 
         case 'FAILED':
-          $invoice->update(['status_id' => 10]);
-          Log::info('Payment failed', ['reference' => $reference]);
+          if (empty($invoice->reference) || $invoice->reference === $reference) {
+            $invoice->update(['status_id' => 10]);
+            if ($reference !== '') {
+              Cache::forget('tripay_active_tx_' . md5($reference));
+            }
+          }
+          Log::info('Payment failed', ['reference' => $reference, 'invoice_id' => $invoice->id]);
           break;
 
         default:
@@ -149,11 +176,19 @@ class CallbackController extends Controller
     ], 400);
   }
 
-  protected function handlePaid($invoice, $data)
+  protected function handlePaid($invoice, $data): bool
   {
     try {
       DB::beginTransaction();
 
+      // Kunci baris invoice agar callback paralel tidak mencatat pembayaran/kas ganda
+      $lockedInvoice = Invoice::with('customer')->whereKey($invoice->id)->lockForUpdate()->first();
+      if (!$lockedInvoice || (int) $lockedInvoice->status_id === 8 || Pembayaran::where('invoice_id', $lockedInvoice->id)->exists()) {
+        DB::commit();
+        return false;
+      }
+
+      $invoice = $lockedInvoice;
       $totalBayar = $invoice->tagihan + $invoice->tambahan + $invoice->tunggakan;
 
       // Metode Bayar
@@ -163,9 +198,11 @@ class CallbackController extends Controller
         ?? 'By Tripay';
 
       // Update status invoice menjadi lunas
+      $oldReference = (string) ($invoice->reference ?? '');
+      $newReference = (string) ($data->reference ?? $oldReference);
       $invoice->update([
         'status_id' => 8,
-        'reference' => $data->reference ?? $invoice->reference,
+        'reference' => $newReference !== '' ? $newReference : $invoice->reference,
         'metode_bayar' => $metodeBayar
       ]);
 
@@ -200,7 +237,7 @@ class CallbackController extends Controller
         'jumlah_bayar' => $totalBayar,
         'tanggal_bayar' => now(),
         'metode_bayar' => $metodeBayar,
-        'keterangan' => 'Pembayaran Paket Langganan Via ' . $metodeBayar . ' dari: ' . $invoice->customer->nama_customer,
+        'keterangan' => 'Pembayaran Paket Langganan Via ' . $metodeBayar . ' dari: ' . $customer->nama_customer,
         'status_id' => 8,
         'tipe_pembayaran' => 'reguler',
         'saldo' => $invoice->saldo
@@ -212,7 +249,7 @@ class CallbackController extends Controller
         'debit' => $totalBayar,
         'kas_id' => 1,
         'status_id' => 3,
-        'keterangan' => 'Pembayaran langganan dari ' . $invoice->customer->nama_customer . ' via ' . $metodeBayar,
+        'keterangan' => 'Pembayaran langganan dari ' . $customer->nama_customer . ' via ' . $metodeBayar,
         'pengeluaran_id' => null,
       ]);
 
@@ -224,6 +261,13 @@ class CallbackController extends Controller
         ->log('Pembayaran berhasil diproses untuk ' . $customer->nama_customer . ' sebesar Rp ' . number_format($totalBayar, 0, ',', '.') . ' via ' . $metodeBayar);
 
       DB::commit();
+
+      if ($oldReference !== '') {
+        Cache::forget('tripay_active_tx_' . md5($oldReference));
+      }
+      if ($newReference !== '' && $newReference !== $oldReference) {
+        Cache::forget('tripay_active_tx_' . md5($newReference));
+      }
 
       // Kirim notifikasi WhatsApp
       try {
@@ -242,6 +286,8 @@ class CallbackController extends Controller
         'customer_id' => $customer->id,
         'amount' => $totalBayar
       ]);
+
+      return true;
 
     } catch (Exception $e) {
       DB::rollback();

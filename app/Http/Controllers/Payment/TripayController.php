@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Payment;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use App\Services\TripayServices;
 use App\Models\Invoice;
@@ -47,17 +49,24 @@ class TripayController extends Controller
 
     if ($requestedInvoiceId) {
       // Get specific invoice by ID and verify it belongs to this customer
-      $invoice = Invoice::where('id', $requestedInvoiceId)
+      $invoice = Invoice::with(['customer', 'paket', 'status'])
+        ->where('id', $requestedInvoiceId)
         ->where('customer_id', $customerId)
         ->first();
 
       // If invoice not found or doesn't belong to customer, fallback to latest
       if (!$invoice) {
-        $invoice = Invoice::where('customer_id', $customerId)->latest()->first();
+        $invoice = Invoice::with(['customer', 'paket', 'status'])
+          ->where('customer_id', $customerId)
+          ->latest()
+          ->first();
       }
     } else {
       // Default: Get the latest invoice
-      $invoice = Invoice::where('customer_id', $customerId)->latest()->first();
+      $invoice = Invoice::with(['customer', 'paket', 'status'])
+        ->where('customer_id', $customerId)
+        ->latest()
+        ->first();
     }
 
     // Get all invoices for this customer (all years for history modal)
@@ -67,7 +76,7 @@ class TripayController extends Controller
       ->get();
 
     // Get payment channels
-    $tripay = new TripayServices();
+    $tripay = app(TripayServices::class);
     $channels = $tripay->getPaymentChannels();
 
     // Filter channels to only include the ones we want to display
@@ -88,12 +97,104 @@ class TripayController extends Controller
       return in_array($channel['code'], $allowedChannels);
     });
 
+    $activeTransaction = null;
+    $tripayPaidPendingSync = false;
+    if ($invoice && (int) $invoice->status_id !== 8 && !empty($invoice->reference)) {
+      $resolvedTx = $this->resolveActiveTripayTransaction($tripay, $invoice, true);
+      if ($resolvedTx) {
+        if (($resolvedTx['status'] ?? '') === 'PAID') {
+          $tripayPaidPendingSync = true;
+        } elseif (($resolvedTx['status'] ?? '') === 'UNPAID') {
+          $activeTransaction = $resolvedTx;
+        }
+      }
+    }
+
     return view('/pelanggan/payment/invoice', [
       'invoice' => $invoice,
       'channels' => $filteredChannels,
       'invoiceAll' => $invoiceAll,
       'channels_error' => $tripay->lastError ?: null,
+      'activeTransaction' => $activeTransaction,
+      'tripayPaidPendingSync' => $tripayPaidPendingSync,
     ]);
+  }
+
+  /**
+   * Cek status transaksi Tripay aktif untuk sebuah invoice agar mencegah pembuatan transaksi duplikat.
+   *
+   * @return array<string, mixed>|null
+   */
+  protected function resolveActiveTripayTransaction(TripayServices $tripay, Invoice $invoice, bool $useCache = true): ?array
+  {
+    $reference = trim((string) ($invoice->reference ?? ''));
+    if ($reference === '') {
+      return null;
+    }
+
+    $cacheKey = 'tripay_active_tx_' . md5($reference);
+    if ($useCache) {
+      $cached = Cache::get($cacheKey);
+      if (is_array($cached)) {
+        return ($cached['_none'] ?? false) ? null : $cached;
+      }
+    }
+
+    try {
+      $details = $tripay->getTransactionDetails($reference);
+    } catch (\Throwable $e) {
+      Log::warning('Gagal memeriksa transaksi Tripay aktif', [
+        'invoice_id' => $invoice->id,
+        'reference' => $reference,
+        'error' => $e->getMessage(),
+      ]);
+      return null;
+    }
+
+    if (!($details['success'] ?? false) || empty($details['data']) || !is_array($details['data'])) {
+      return null;
+    }
+
+    $data = $details['data'];
+    $status = strtoupper((string) ($data['status'] ?? ''));
+
+    if ($status === 'PAID') {
+      $result = [
+        'status' => 'PAID',
+        'reference' => (string) ($data['reference'] ?? $reference),
+        'payment_method' => strtoupper((string) ($data['payment_method'] ?? $invoice->metode_bayar ?? '')),
+        'payment_name' => (string) ($data['payment_name'] ?? $data['payment_method'] ?? $invoice->metode_bayar ?? 'Tripay'),
+      ];
+      Cache::put($cacheKey, $result, now()->addSeconds(20));
+      return $result;
+    }
+
+    $expiredTime = !empty($data['expired_time']) ? (int) $data['expired_time'] : null;
+    $checkoutUrl = (string) ($data['checkout_url'] ?? '');
+    $isStillValid = $expiredTime === null || $expiredTime > (time() + 60);
+
+    if ($status === 'UNPAID' && $isStillValid && $checkoutUrl !== '') {
+      $result = [
+        'status' => 'UNPAID',
+        'reference' => (string) ($data['reference'] ?? $reference),
+        'merchant_ref' => (string) ($data['merchant_ref'] ?? $invoice->merchant_ref ?? ''),
+        'payment_method' => strtoupper((string) ($data['payment_method'] ?? $invoice->metode_bayar ?? '')),
+        'payment_name' => (string) ($data['payment_name'] ?? $data['payment_method'] ?? $invoice->metode_bayar ?? 'Tripay'),
+        'pay_code' => $data['pay_code'] ?? null,
+        'amount' => (float) ($data['amount'] ?? 0),
+        'checkout_url' => $checkoutUrl,
+        'expired_time' => $expiredTime,
+        'expired_at_label' => $expiredTime
+          ? Carbon::createFromTimestamp($expiredTime)->timezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB'
+          : null,
+        'raw' => $data,
+      ];
+      Cache::put($cacheKey, $result, now()->addSeconds(20));
+      return $result;
+    }
+
+    Cache::put($cacheKey, ['_none' => true], now()->addSeconds(20));
+    return null;
   }
 
   /**
@@ -189,63 +290,144 @@ class TripayController extends Controller
         $invoice = Invoice::where('customer_id', $customerId)->latest()->first();
       }
 
-      // Check if invoice is already paid
-      if ($invoice->status_id == 8) { // Assuming 8 is the paid status
+      if (!$invoice) {
+        return redirect()->back()->with('error', 'Invoice tidak ditemukan.');
+      }
+
+      // Check if invoice is already paid before acquiring lock
+      if ((int) $invoice->status_id === 8) {
         return redirect()->back()->with('info', 'Invoice ini sudah dibayar.');
       }
 
-      // Create a new TripayServices instance
-      $tripay = new TripayServices();
+      $paymentMethod = strtoupper(trim((string) $request->payment_method));
+      $tripay = app(TripayServices::class);
+      $lockKey = 'tripay_create_tx_invoice_' . $invoice->id;
 
-      // Process the payment
-      $paymentMethod = $request->payment_method;
-      // Log the payment attempt
-      Log::info('Payment attempt', [
-        'invoice_id' => $invoice->id,
-        'customer_id' => $customerId,
-        'payment_method' => $paymentMethod,
-        'amount' => $invoice->tagihan + $invoice->tambahan - $invoice->saldo
-      ]);
+      $executePayment = function () use ($invoice, $customerId, $paymentMethod, $tripay, $id) {
+        $invoice->refresh();
 
-      // Create transaction in Tripay
-      $transaction = $tripay->createTransaction($invoice, $paymentMethod);
-
-      // Check if transaction was created successfully
-      if (isset($transaction['success']) && $transaction['success'] && isset($transaction['data'])) {
-        // Store the transaction reference and data in session for later use
-        session([
-          'last_transaction_reference' => $transaction['data']['reference'],
-          'last_transaction_data' => $transaction['data']
-        ]);
-
-        // Update invoice with reference and merchant_ref
-        $invoice->reference = $transaction['data']['reference'];
-        $invoice->merchant_ref = $transaction['data']['merchant_ref'];
-        $invoice->save();
-
-        // Redirect directly to Tripay checkout URL for immediate payment processing
-        if (isset($transaction['data']['checkout_url'])) {
-          return redirect($transaction['data']['checkout_url']);
+        if ((int) $invoice->status_id === 8) {
+          return redirect()->back()->with('info', 'Invoice ini sudah dibayar.');
         }
 
-        // Fallback: if no checkout_url, redirect to payment detail page
-        return redirect()->route('payment.detail', $transaction['data']['reference'])
-          ->with('success', 'Transaksi berhasil dibuat. Silakan lanjutkan pembayaran.');
+        // Opsi 1: Cek transaksi Tripay aktif dari reference sebelumnya agar tidak membuat transaksi ganda
+        $previousReference = trim((string) ($invoice->reference ?? ''));
+        if ($previousReference !== '') {
+          $activeTx = $this->resolveActiveTripayTransaction($tripay, $invoice, false);
+
+          if ($activeTx && ($activeTx['status'] ?? '') === 'PAID') {
+            Log::info('Prevented duplicate Tripay transaction because previous reference is already PAID', [
+              'invoice_id' => $invoice->id,
+              'customer_id' => $customerId,
+              'reference' => $activeTx['reference'] ?? $previousReference,
+            ]);
+            return redirect()->back()->with(
+              'info',
+              'Pembayaran untuk tagihan ini sudah diterima oleh Tripay dan sedang diproses otomatis. Mohon muat ulang halaman beberapa saat lagi.'
+            );
+          }
+
+          if (
+            $activeTx
+            && ($activeTx['status'] ?? '') === 'UNPAID'
+            && ($activeTx['payment_method'] ?? '') === $paymentMethod
+            && !empty($activeTx['checkout_url'])
+          ) {
+            Log::info('Reusing active UNPAID Tripay transaction for same payment method', [
+              'invoice_id' => $invoice->id,
+              'customer_id' => $customerId,
+              'reference' => $activeTx['reference'],
+              'payment_method' => $paymentMethod,
+            ]);
+
+            session([
+              'last_transaction_reference' => $activeTx['reference'],
+              'last_transaction_data' => $activeTx['raw'] ?? $activeTx,
+            ]);
+
+            return redirect($activeTx['checkout_url']);
+          }
+
+          // Pelanggan memilih metode berbeda atau transaksi lama sudah kedaluwarsa -> bersihkan cache lama
+          Cache::forget('tripay_active_tx_' . md5($previousReference));
+        }
+
+        Log::info('Payment attempt', [
+          'invoice_id' => $invoice->id,
+          'customer_id' => $customerId,
+          'payment_method' => $paymentMethod,
+          'amount' => $invoice->tagihan + $invoice->tambahan - $invoice->saldo
+        ]);
+
+        // Create transaction in Tripay
+        $transaction = $tripay->createTransaction($invoice, $paymentMethod);
+
+        // Check if transaction was created successfully
+        if (isset($transaction['success']) && $transaction['success'] && isset($transaction['data'])) {
+          $newReference = (string) ($transaction['data']['reference'] ?? '');
+          $newMerchantRef = (string) ($transaction['data']['merchant_ref'] ?? $invoice->merchant_ref ?? '');
+
+          session([
+            'last_transaction_reference' => $newReference,
+            'last_transaction_data' => $transaction['data']
+          ]);
+
+          // Pastikan reference dan merchant_ref tersimpan di invoice tanpa double-save berlebih
+          if (
+            $invoice->reference !== $newReference
+            || ($newMerchantRef !== '' && $invoice->merchant_ref !== $newMerchantRef)
+            || $invoice->metode_bayar !== $paymentMethod
+          ) {
+            $invoice->reference = $newReference;
+            if ($newMerchantRef !== '') {
+              $invoice->merchant_ref = $newMerchantRef;
+            }
+            $invoice->metode_bayar = $paymentMethod;
+            $invoice->save();
+          }
+
+          if ($newReference !== '') {
+            Cache::forget('tripay_active_tx_' . md5($newReference));
+          }
+
+          // Redirect directly to Tripay checkout URL for immediate payment processing
+          if (isset($transaction['data']['checkout_url'])) {
+            return redirect($transaction['data']['checkout_url']);
+          }
+
+          // Fallback: if no checkout_url, redirect to payment detail page
+          return redirect()->route('payment.detail', $newReference)
+            ->with('success', 'Transaksi berhasil dibuat. Silakan lanjutkan pembayaran.');
+        }
+
+        // Log the error
+        Log::error('Payment processing error', [
+          'invoice_id' => $id,
+          'payment_method' => $paymentMethod,
+          'response' => $transaction
+        ]);
+
+        // If there was an error, redirect back with error message
+        $errorMessage = isset($transaction['message'])
+          ? 'Error: ' . $transaction['message']
+          : 'Terjadi kesalahan saat memproses pembayaran. Silakan coba lagi.';
+
+        return redirect()->back()->with('error', $errorMessage);
+      };
+
+      try {
+        return Cache::lock($lockKey, 25)->block(12, $executePayment);
+      } catch (LockTimeoutException $e) {
+        Log::warning('Tripay payment lock timeout for invoice', [
+          'invoice_id' => $invoice->id,
+          'customer_id' => $customerId,
+          'payment_method' => $paymentMethod,
+        ]);
+        return redirect()->back()->with(
+          'info',
+          'Permintaan pembayaran Anda masih sedang diproses. Mohon tunggu beberapa detik lalu periksa kembali.'
+        );
       }
-
-      // Log the error
-      Log::error('Payment processing error', [
-        'invoice_id' => $id,
-        'payment_method' => $paymentMethod,
-        'response' => $transaction
-      ]);
-
-      // If there was an error, redirect back with error message
-      $errorMessage = isset($transaction['message'])
-        ? 'Error: ' . $transaction['message']
-        : 'Terjadi kesalahan saat memproses pembayaran. Silakan coba lagi.';
-
-      return redirect()->back()->with('error', $errorMessage);
     } catch (\Exception $e) {
       Log::error('Exception in payment processing', [
         'invoice_id' => $id,

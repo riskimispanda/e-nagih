@@ -599,7 +599,7 @@ class QontakServices
         throw new Exception('Template konfirmasi pembayaran tidak ditemukan atau format tidak valid');
       }
 
-      $url = url('/payment/invoice/' . encrypt($invoice->customer_id));
+      $url = url('/payment/invoice/' . encrypt($invoice->customer_id) . '?invoice_id=' . $invoice->id);
 
 
       $time = now()->format('dmY');
@@ -696,7 +696,7 @@ class QontakServices
         throw new Exception('Template konfirmasi pembayaran tidak ditemukan atau format tidak valid');
       }
 
-      $url = url('/payment/invoice/' . encrypt($invoice->customer_id));
+      $url = url('/payment/invoice/' . encrypt($invoice->customer_id) . '?invoice_id=' . $invoice->id);
 
 
       $time = now()->format('dmY');
@@ -814,7 +814,7 @@ class QontakServices
         throw new Exception('Template konfirmasi pembayaran tidak ditemukan atau format tidak valid');
       }
 
-      $url = url('/payment/invoice/' . encrypt($firstInvoice->customer_id));
+      $url = url('/payment/invoice/' . encrypt($firstInvoice->customer_id) . '?invoice_id=' . $firstInvoice->id);
       $time = now()->format('dmY');
 
       // Hitung total tagihan dari keseluruhan invoice bulan tsb
