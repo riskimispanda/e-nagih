@@ -3812,6 +3812,7 @@ class KeuanganController extends Controller
           $q->withTrashed();
         },
         'paket',
+        'status',
         'pembayaran',
       ])
         ->where(function ($q) use ($references, $merchantRefs, $parsedInvoiceIds) {
@@ -3877,6 +3878,14 @@ class KeuanganController extends Controller
         $summary['paid_amount_received'] += $amountReceived;
       }
 
+      $expectedInvoice = $invoice ? max(
+        (float) ($invoice->tagihan ?? 0)
+        + (float) ($invoice->tambahan ?? 0)
+        + (float) ($invoice->tunggakan ?? 0)
+        - (float) ($invoice->saldo ?? 0),
+        0
+      ) : 0.0;
+
       if (!$invoice) {
         $syncStatus = 'invoice_not_found';
       } elseif ($txStatus !== 'PAID') {
@@ -3886,13 +3895,6 @@ class KeuanganController extends Controller
         $summary['missing_local_count']++;
       } else {
         $localPaid = (float) ($localPayment->jumlah_bayar ?? 0);
-        $expectedInvoice = max(
-          (float) ($invoice->tagihan ?? 0)
-          + (float) ($invoice->tambahan ?? 0)
-          + (float) ($invoice->tunggakan ?? 0)
-          - (float) ($invoice->saldo ?? 0),
-          0
-        );
         $matchesReceived = abs($localPaid - $amountReceived) <= 1;
         $matchesExpected = abs($localPaid - $expectedInvoice) <= 1;
 
@@ -3910,6 +3912,7 @@ class KeuanganController extends Controller
         'merchant_ref' => $mRef,
         'payment_method' => (string) ($tx['payment_method'] ?? ''),
         'payment_name' => (string) ($tx['payment_name'] ?? $tx['payment_method'] ?? '-'),
+        'pay_code' => $tx['pay_code'] ?? null,
         'customer_name' => (string) ($tx['customer_name'] ?? '-'),
         'customer_email' => $tx['customer_email'] ?? null,
         'customer_phone' => $tx['customer_phone'] ?? null,
@@ -3920,6 +3923,7 @@ class KeuanganController extends Controller
         'amount_received' => $amountReceived,
         'status' => $txStatus,
         'checkout_url' => $tx['checkout_url'] ?? null,
+        'order_items' => is_array($tx['order_items'] ?? null) ? $tx['order_items'] : [],
         'created_at' => !empty($tx['created_at']) ? Carbon::createFromTimestamp((int) $tx['created_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
         'paid_at' => !empty($tx['paid_at']) ? Carbon::createFromTimestamp((int) $tx['paid_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
         'expired_at' => !empty($tx['expired_at']) ? Carbon::createFromTimestamp((int) $tx['expired_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
@@ -3929,16 +3933,32 @@ class KeuanganController extends Controller
           'id' => $invoice->id,
           'customer_id' => $invoice->customer_id,
           'customer_name' => $invoice->customer->nama_customer ?? '-',
+          'customer_no_identitas' => $invoice->customer->no_identitas ?? null,
+          'customer_phone' => $invoice->customer->no_hp ?? null,
+          'customer_address' => $invoice->customer->alamat ?? null,
           'customer_trashed' => $invoice->customer ? $invoice->customer->trashed() : false,
           'paket_name' => $invoice->paket->nama_paket ?? '-',
           'status_id' => (int) $invoice->status_id,
+          'status_name' => $invoice->status->nama_status ?? ((int) $invoice->status_id === 8 ? 'Sudah Bayar' : 'Belum Bayar'),
+          'tagihan' => (float) ($invoice->tagihan ?? 0),
+          'tambahan' => (float) ($invoice->tambahan ?? 0),
+          'tunggakan' => (float) ($invoice->tunggakan ?? 0),
+          'saldo' => (float) ($invoice->saldo ?? 0),
+          'total_tagihan' => $expectedInvoice,
           'jatuh_tempo' => $invoice->jatuh_tempo,
+          'jatuh_tempo_formatted' => !empty($invoice->jatuh_tempo) ? Carbon::parse($invoice->jatuh_tempo)->format('d-m-Y') : '-',
+          'tanggal_blokir' => $invoice->tanggal_blokir,
+          'metode_bayar' => $invoice->metode_bayar,
+          'reference' => $invoice->reference,
+          'merchant_ref' => $invoice->merchant_ref,
         ] : null,
         'local_payment' => $localPayment ? [
           'id' => $localPayment->id,
           'jumlah_bayar' => (float) $localPayment->jumlah_bayar,
           'tanggal_bayar' => $localPayment->tanggal_bayar,
           'metode_bayar' => $localPayment->metode_bayar,
+          'tipe_pembayaran' => $localPayment->tipe_pembayaran ?? null,
+          'keterangan' => $localPayment->keterangan ?? null,
         ] : null,
       ];
     }

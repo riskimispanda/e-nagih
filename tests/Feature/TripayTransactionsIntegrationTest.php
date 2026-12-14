@@ -282,10 +282,15 @@ class TripayTransactionsIntegrationTest extends TestCase
 
         $this->assertSame('synced', $byRef['T-SYNCED-001']['sync_status']);
         $this->assertFalse($byRef['T-SYNCED-001']['can_sync']);
+        $this->assertEquals(150000.0, (float) $byRef['T-SYNCED-001']['local_invoice']['total_tagihan']);
+        $this->assertSame('31-12-2026', $byRef['T-SYNCED-001']['local_invoice']['jatuh_tempo_formatted']);
+        $this->assertSame('Pembayaran Tripay', $byRef['T-SYNCED-001']['local_payment']['keterangan']);
 
         $this->assertSame('missing_local', $byRef['T-MISSING-002']['sync_status']);
         $this->assertTrue($byRef['T-MISSING-002']['can_sync']);
         $this->assertSame($invMissing->id, $byRef['T-MISSING-002']['local_invoice']['id']);
+        $this->assertEquals(150000.0, (float) $byRef['T-MISSING-002']['local_invoice']['tagihan']);
+        $this->assertNull($byRef['T-MISSING-002']['local_payment']);
 
         $this->assertSame('amount_mismatch', $byRef['T-MISMATCH-003']['sync_status']);
         $this->assertFalse($byRef['T-MISMATCH-003']['can_sync']);
@@ -490,6 +495,9 @@ class TripayTransactionsIntegrationTest extends TestCase
             ->assertSee('id="tripayFilterForm"', false)
             ->assertSee('id="tripayTransactionsTable"', false)
             ->assertSee('value="T-QUERY-888"', false)
+            ->assertSee('js-toggle-invoice', false)
+            ->assertSee('Informasi Invoice NBilling', false)
+            ->assertSee('tt-detail-row', false)
             ->assertSee('tanpa mengirim notifikasi WhatsApp', false);
 
         $html = $response->getContent();

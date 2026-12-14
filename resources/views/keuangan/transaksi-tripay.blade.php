@@ -584,7 +584,206 @@
       text-align: center;
     }
 
-    /* Reference & Copy Button */
+    /* Reference, Collapse Toggle & Copy Button */
+    .tt-ref-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+    }
+
+    .tt-expand-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      margin-top: 0.05rem;
+      border-radius: 8px;
+      border: 1px solid var(--tt-border-strong);
+      background: #ffffff;
+      color: var(--tt-text-secondary);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .tt-expand-btn:hover {
+      background: var(--tt-accent-soft);
+      border-color: #c7d2fe;
+      color: var(--tt-accent);
+    }
+
+    .tt-expand-btn[aria-expanded="true"] {
+      background: var(--tt-accent-soft);
+      border-color: var(--tt-accent);
+      color: var(--tt-accent);
+    }
+
+    .tt-expand-btn:focus-visible {
+      outline: 3px solid var(--tt-accent);
+      outline-offset: 1px;
+    }
+
+    .tt-expand-icon {
+      font-size: 1.15rem;
+      line-height: 1;
+      transition: transform 0.18s ease;
+    }
+
+    .tt-expand-btn[aria-expanded="true"] .tt-expand-icon {
+      transform: rotate(90deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .tt-expand-icon {
+        transition: none;
+      }
+    }
+
+    /* Collapsible Invoice Detail Row */
+    .tt-table tbody tr.tt-detail-row[hidden] {
+      display: none !important;
+    }
+
+    .tt-table tbody tr.tt-detail-row:hover td {
+      background: var(--tt-bg-subtle);
+    }
+
+    .tt-table tbody td.tt-detail-cell {
+      padding: 0;
+      background: var(--tt-bg-subtle);
+      border-bottom: 1px solid var(--tt-border);
+    }
+
+    .tt-detail-panel {
+      padding: 1rem 1.25rem;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .tt-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    @media (max-width: 991.98px) {
+      .tt-detail-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .tt-detail-card {
+      background: #ffffff;
+      border: 1px solid var(--tt-border);
+      border-radius: var(--tt-radius-md);
+      padding: 0.9rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+
+    .tt-detail-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.55rem;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .tt-detail-card-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--tt-text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .tt-kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem 0.85rem;
+    }
+
+    @media (max-width: 575.98px) {
+      .tt-kv-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .tt-kv-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.12rem;
+      min-width: 0;
+    }
+
+    .tt-kv-item--full {
+      grid-column: 1 / -1;
+    }
+
+    .tt-kv-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--tt-text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .tt-kv-value {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--tt-text-primary);
+      word-break: break-word;
+    }
+
+    .tt-breakdown-box {
+      background: var(--tt-bg-subtle);
+      border: 1px solid var(--tt-border);
+      border-radius: 9px;
+      padding: 0.65rem 0.8rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.32rem;
+      font-size: 0.78rem;
+    }
+
+    .tt-breakdown-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      color: var(--tt-text-secondary);
+    }
+
+    .tt-breakdown-row--total {
+      margin-top: 0.2rem;
+      padding-top: 0.4rem;
+      border-top: 1px dashed var(--tt-border-strong);
+      color: var(--tt-text-primary);
+      font-weight: 700;
+      font-size: 0.82rem;
+    }
+
+    .tt-detail-divider {
+      border: 0;
+      border-top: 1px solid #f1f5f9;
+      margin: 0.15rem 0;
+    }
+
+    .tt-detail-empty {
+      padding: 0.85rem;
+      border-radius: 9px;
+      background: var(--tt-bg-subtle);
+      border: 1px dashed var(--tt-border-strong);
+      color: var(--tt-text-muted);
+      font-size: 0.78rem;
+    }
+
     .tt-ref-line {
       display: inline-flex;
       align-items: center;
@@ -717,7 +916,7 @@
         background: var(--tt-bg-subtle);
       }
 
-      .tt-table tbody tr {
+      .tt-table tbody tr.tt-main-row {
         border: 1px solid var(--tt-border);
         border-radius: var(--tt-radius-md);
         overflow: hidden;
@@ -725,11 +924,11 @@
         box-shadow: var(--tt-shadow-sm);
       }
 
-      .tt-table tbody tr.tt-row-missing {
+      .tt-table tbody tr.tt-main-row.tt-row-missing {
         border-color: var(--tt-danger-border);
       }
 
-      .tt-table tbody th {
+      .tt-table tbody tr.tt-main-row th {
         position: sticky;
         inset-block-start: 0;
         z-index: 1;
@@ -738,7 +937,7 @@
         padding: 0.75rem 0.9rem;
       }
 
-      .tt-table tbody td {
+      .tt-table tbody tr.tt-main-row td {
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
@@ -748,7 +947,7 @@
         border-bottom: 1px solid #f1f5f9;
       }
 
-      .tt-table tbody td::before {
+      .tt-table tbody tr.tt-main-row td::before {
         font-size: 0.72rem;
         font-weight: 700;
         color: var(--tt-text-muted);
@@ -758,13 +957,36 @@
         flex-shrink: 0;
       }
 
-      .tt-table tbody td:nth-child(2)::before { content: var(--label-2); }
-      .tt-table tbody td:nth-child(3)::before { content: var(--label-3); }
-      .tt-table tbody td:nth-child(4)::before { content: var(--label-4); }
-      .tt-table tbody td:nth-child(5)::before { content: var(--label-5); }
-      .tt-table tbody td:nth-child(6)::before { content: var(--label-6); }
-      .tt-table tbody td:nth-child(7)::before { content: var(--label-7); }
-      .tt-table tbody td:nth-child(8)::before { content: var(--label-8); }
+      .tt-table tbody tr.tt-main-row td:nth-child(2)::before { content: var(--label-2); }
+      .tt-table tbody tr.tt-main-row td:nth-child(3)::before { content: var(--label-3); }
+      .tt-table tbody tr.tt-main-row td:nth-child(4)::before { content: var(--label-4); }
+      .tt-table tbody tr.tt-main-row td:nth-child(5)::before { content: var(--label-5); }
+      .tt-table tbody tr.tt-main-row td:nth-child(6)::before { content: var(--label-6); }
+      .tt-table tbody tr.tt-main-row td:nth-child(7)::before { content: var(--label-7); }
+      .tt-table tbody tr.tt-main-row td:nth-child(8)::before { content: var(--label-8); }
+
+      .tt-table tbody tr.tt-detail-row {
+        margin-top: -0.55rem;
+        border: 1px solid #c7d2fe;
+        border-radius: var(--tt-radius-md);
+        overflow: hidden;
+        background: var(--tt-bg-subtle);
+      }
+
+      .tt-table tbody tr.tt-detail-row td.tt-detail-cell {
+        display: block;
+        text-align: left;
+        padding: 0;
+        border-bottom: 0;
+      }
+
+      .tt-table tbody tr.tt-detail-row td.tt-detail-cell::before {
+        content: none;
+      }
+
+      .tt-detail-panel {
+        padding: 0.85rem;
+      }
 
       .tt-cell-center,
       .tt-cell-end {
@@ -1409,13 +1631,213 @@
         return '<span class="tt-subtext">-</span>';
       }
 
+      function renderInvoiceDetailPanel(tx) {
+        const inv = tx.local_invoice;
+        const pay = tx.local_payment;
+
+        let invoiceCardBody = '';
+        let invoiceBadges = '';
+
+        if (inv) {
+          const isPaidInv = Number(inv.status_id) === 8;
+          invoiceBadges = `
+            <div class="d-flex flex-wrap align-items-center gap-1">
+              <span class="tt-badge tt-badge--neutral tt-mono">#${escapeHtml(inv.id)}</span>
+              <span class="tt-badge ${isPaidInv ? 'tt-badge--success' : 'tt-badge--warn'}">${escapeHtml(inv.status_name || (isPaidInv ? 'Sudah Bayar' : 'Belum Bayar'))}</span>
+              ${inv.customer_trashed ? '<span class="tt-badge tt-badge--danger">Deaktivasi</span>' : ''}
+            </div>
+          `;
+
+          const identityText = inv.customer_no_identitas
+            ? ` <span class="tt-subtext tt-mono">(${escapeHtml(inv.customer_no_identitas)})</span>`
+            : '';
+
+          invoiceCardBody = `
+            <div class="tt-kv-grid">
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Pelanggan</span>
+                <span class="tt-kv-value">${escapeHtml(inv.customer_name || '-')}${identityText}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Paket Layanan</span>
+                <span class="tt-kv-value">${escapeHtml(inv.paket_name || '-')}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Jatuh Tempo</span>
+                <span class="tt-kv-value tt-tabular">${escapeHtml(inv.jatuh_tempo_formatted || '-')}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Tanggal Blokir</span>
+                <span class="tt-kv-value tt-tabular">${escapeHtml(inv.tanggal_blokir || '-')}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">No. HP</span>
+                <span class="tt-kv-value tt-tabular">${escapeHtml(inv.customer_phone || '-')}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Metode di Invoice</span>
+                <span class="tt-kv-value">${escapeHtml(inv.metode_bayar || '-')}</span>
+              </div>
+              ${inv.customer_address ? `
+                <div class="tt-kv-item tt-kv-item--full">
+                  <span class="tt-kv-label">Alamat</span>
+                  <span class="tt-kv-value">${escapeHtml(inv.customer_address)}</span>
+                </div>
+              ` : ''}
+            </div>
+            <div class="tt-breakdown-box tt-tabular">
+              <div class="tt-breakdown-row">
+                <span>Tagihan Pokok</span>
+                <span>Rp ${formatNumber(inv.tagihan || 0)}</span>
+              </div>
+              <div class="tt-breakdown-row">
+                <span>Biaya Tambahan</span>
+                <span>Rp ${formatNumber(inv.tambahan || 0)}</span>
+              </div>
+              <div class="tt-breakdown-row">
+                <span>Tunggakan</span>
+                <span>Rp ${formatNumber(inv.tunggakan || 0)}</span>
+              </div>
+              <div class="tt-breakdown-row">
+                <span>Potongan Saldo</span>
+                <span>- Rp ${formatNumber(inv.saldo || 0)}</span>
+              </div>
+              <div class="tt-breakdown-row tt-breakdown-row--total">
+                <span>Total Tagihan Invoice</span>
+                <span>Rp ${formatNumber(inv.total_tagihan || 0)}</span>
+              </div>
+            </div>
+          `;
+        } else {
+          invoiceBadges = '<span class="tt-badge tt-badge--neutral">Tidak Terhubung</span>';
+          invoiceCardBody = `
+            <div class="tt-detail-empty">
+              Tidak ditemukan invoice lokal di NBilling yang cocok dengan reference <span class="tt-mono">${escapeHtml(tx.reference || '-')}</span> atau merchant ref <span class="tt-mono">${escapeHtml(tx.merchant_ref || '-')}</span>.
+            </div>
+          `;
+        }
+
+        let localPaymentHtml = '';
+        if (pay) {
+          localPaymentHtml = `
+            <div class="tt-kv-grid">
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">ID Pembayaran</span>
+                <span class="tt-kv-value tt-mono">#${escapeHtml(pay.id)}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Nominal Tercatat</span>
+                <span class="tt-kv-value tt-tabular">Rp ${formatNumber(pay.jumlah_bayar || 0)}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Tanggal Bayar</span>
+                <span class="tt-kv-value tt-tabular">${escapeHtml(pay.tanggal_bayar || '-')}</span>
+              </div>
+              <div class="tt-kv-item">
+                <span class="tt-kv-label">Metode &amp; Tipe</span>
+                <span class="tt-kv-value">${escapeHtml(pay.metode_bayar || '-')}${pay.tipe_pembayaran ? ' (' + escapeHtml(pay.tipe_pembayaran) + ')' : ''}</span>
+              </div>
+              ${pay.keterangan ? `
+                <div class="tt-kv-item tt-kv-item--full">
+                  <span class="tt-kv-label">Keterangan</span>
+                  <span class="tt-kv-value">${escapeHtml(pay.keterangan)}</span>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        } else {
+          localPaymentHtml = `
+            <div class="tt-detail-empty">
+              Belum tercatat pada tabel Pembayaran NBilling.
+            </div>
+          `;
+        }
+
+        const orderItems = Array.isArray(tx.order_items) ? tx.order_items : [];
+        let orderItemsHtml = '';
+        if (orderItems.length > 0) {
+          orderItemsHtml = orderItems.map(function (item) {
+            const name = escapeHtml(item.name || item.sku || 'Item');
+            const qty = Number(item.quantity || 1);
+            const subtotal = Number(item.subtotal ?? (Number(item.price || 0) * qty));
+            return `
+              <div class="tt-breakdown-row">
+                <span>${name} &times; ${formatNumber(qty)}</span>
+                <span>Rp ${formatNumber(subtotal)}</span>
+              </div>
+            `;
+          }).join('');
+        }
+
+        const tripayContact = [tx.customer_phone, tx.customer_email].filter(Boolean).map(escapeHtml).join(' &middot; ');
+
+        return `
+          <div class="tt-detail-panel">
+            <div class="tt-detail-grid">
+              <div class="tt-detail-card">
+                <div class="tt-detail-card-head">
+                  <span class="tt-detail-card-title">
+                    <i class="bx bx-file" aria-hidden="true"></i>
+                    <span>Informasi Invoice NBilling</span>
+                  </span>
+                  ${invoiceBadges}
+                </div>
+                ${invoiceCardBody}
+              </div>
+
+              <div class="tt-detail-card">
+                <div class="tt-detail-card-head">
+                  <span class="tt-detail-card-title">
+                    <i class="bx bx-receipt" aria-hidden="true"></i>
+                    <span>Pembayaran Lokal &amp; Rincian Tripay</span>
+                  </span>
+                  ${renderSyncStatusBadge(tx)}
+                </div>
+                ${localPaymentHtml}
+                <hr class="tt-detail-divider">
+                <div class="tt-kv-grid">
+                  ${tx.pay_code ? `
+                    <div class="tt-kv-item">
+                      <span class="tt-kv-label">Kode Bayar / VA</span>
+                      <span class="tt-kv-value tt-mono">${escapeHtml(tx.pay_code)}</span>
+                    </div>
+                  ` : ''}
+                  ${tripayContact ? `
+                    <div class="tt-kv-item ${tx.pay_code ? '' : 'tt-kv-item--full'}">
+                      <span class="tt-kv-label">Kontak di Tripay</span>
+                      <span class="tt-kv-value">${tripayContact}</span>
+                    </div>
+                  ` : ''}
+                </div>
+                <div class="tt-breakdown-box tt-tabular">
+                  ${orderItemsHtml}
+                  <div class="tt-breakdown-row">
+                    <span>Total Dibayar Pelanggan (Gross)</span>
+                    <span>Rp ${formatNumber(tx.amount || 0)}</span>
+                  </div>
+                  <div class="tt-breakdown-row">
+                    <span>Fee Merchant / Fee Customer</span>
+                    <span>Rp ${formatNumber(tx.fee_merchant || 0)} / Rp ${formatNumber(tx.fee_customer || 0)}</span>
+                  </div>
+                  <div class="tt-breakdown-row tt-breakdown-row--total">
+                    <span>Dana Bersih Diterima Merchant</span>
+                    <span>Rp ${formatNumber(tx.amount_received || 0)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       function renderRows(rows) {
         if (!tableBody) return;
         let html = '';
 
-        rows.forEach(function (tx) {
+        rows.forEach(function (tx, idx) {
           const safeRef = escapeHtml(tx.reference || '-');
           const safeMRef = escapeHtml(tx.merchant_ref || '-');
+          const detailRowId = `tt-detail-${idx}`;
           const copyBtn = tx.reference
             ? `<button type="button" class="tt-copy-btn js-copy-ref" data-ref="${safeRef}" title="Salin reference ${safeRef}" aria-label="Salin reference ${safeRef}"><i class="bx bx-copy" aria-hidden="true"></i></button>`
             : '';
@@ -1430,13 +1852,25 @@
               (tx.expired_at ? `<div class="tt-subtext tt-tabular">Exp: ${escapeHtml(tx.expired_at)}</div>` : '');
 
           html += `
-            <tr class="${tx.sync_status === 'missing_local' ? 'tt-row-missing' : ''}">
+            <tr class="tt-main-row ${tx.sync_status === 'missing_local' ? 'tt-row-missing' : ''}">
               <th scope="row">
-                <div class="tt-ref-line">
-                  <span class="tt-ref-code tt-mono">${safeRef}</span>
-                  ${copyBtn}
+                <div class="tt-ref-wrap">
+                  <button type="button"
+                    class="tt-expand-btn js-toggle-invoice"
+                    aria-expanded="false"
+                    aria-controls="${detailRowId}"
+                    title="Lihat informasi invoice"
+                    aria-label="Lihat informasi invoice ${safeRef}">
+                    <i class="bx bx-chevron-right tt-expand-icon" aria-hidden="true"></i>
+                  </button>
+                  <div class="min-w-0">
+                    <div class="tt-ref-line">
+                      <span class="tt-ref-code tt-mono">${safeRef}</span>
+                      ${copyBtn}
+                    </div>
+                    <div class="tt-subtext tt-mono">${safeMRef}</div>
+                  </div>
                 </div>
-                <div class="tt-subtext tt-mono">${safeMRef}</div>
               </th>
               <td>
                 <div>
@@ -1460,6 +1894,9 @@
               <td>${renderTripayStatusBadge(tx.status)}</td>
               <td><div>${renderSyncStatusBadge(tx)}</div></td>
               <td class="tt-cell-center">${renderActionCell(tx)}</td>
+            </tr>
+            <tr id="${detailRowId}" class="tt-detail-row" hidden>
+              <td colspan="8" class="tt-detail-cell">${renderInvoiceDetailPanel(tx)}</td>
             </tr>
           `;
         });
@@ -1704,6 +2141,19 @@
       if (retryBtn) retryBtn.addEventListener('click', function () { loadTransactions(currentPage, true); });
 
       document.addEventListener('click', function (event) {
+        const toggleBtn = event.target.closest('.js-toggle-invoice');
+        if (toggleBtn) {
+          const targetId = toggleBtn.getAttribute('aria-controls');
+          const detailRow = targetId ? document.getElementById(targetId) : null;
+          if (detailRow) {
+            const willExpand = detailRow.hidden;
+            detailRow.hidden = !willExpand;
+            toggleBtn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+            toggleBtn.setAttribute('title', willExpand ? 'Tutup informasi invoice' : 'Lihat informasi invoice');
+          }
+          return;
+        }
+
         const pageBtn = event.target.closest('.js-tripay-page');
         if (pageBtn && !pageBtn.disabled) {
           const targetPage = parseInt(pageBtn.getAttribute('data-page') || '1', 10);
