@@ -3809,7 +3809,7 @@ class KeuanganController extends Controller
     if (!empty($references) || !empty($merchantRefs) || !empty($parsedInvoiceIds)) {
       $matchedInvoices = Invoice::with([
         'customer' => function ($q) {
-          $q->withTrashed();
+          $q->withTrashed()->with('odp');
         },
         'paket',
         'status',
@@ -3935,6 +3935,7 @@ class KeuanganController extends Controller
           'customer_name' => $invoice->customer->nama_customer ?? '-',
           'customer_no_identitas' => $invoice->customer->no_identitas ?? null,
           'customer_phone' => $invoice->customer->no_hp ?? null,
+          'customer_odp' => $invoice->customer->odp->nama_odp ?? null,
           'customer_address' => $invoice->customer->alamat ?? null,
           'customer_trashed' => $invoice->customer ? $invoice->customer->trashed() : false,
           'paket_name' => $invoice->paket->nama_paket ?? '-',

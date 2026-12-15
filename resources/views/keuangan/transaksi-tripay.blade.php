@@ -1678,6 +1678,10 @@
                 <span class="tt-kv-label">Metode di Invoice</span>
                 <span class="tt-kv-value">${escapeHtml(inv.metode_bayar || '-')}</span>
               </div>
+              <div class="tt-kv-item tt-kv-item--full">
+                <span class="tt-kv-label">ODP</span>
+                <span class="tt-kv-value">${escapeHtml(inv.customer_odp || '-')}</span>
+              </div>
               ${inv.customer_address ? `
                 <div class="tt-kv-item tt-kv-item--full">
                   <span class="tt-kv-label">Alamat</span>

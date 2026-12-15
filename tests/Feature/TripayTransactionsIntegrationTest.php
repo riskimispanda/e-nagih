@@ -7,10 +7,14 @@ use App\Models\Invoice;
 use App\Models\JenisKas;
 use App\Models\Kas;
 use App\Models\KategoriLogistik;
+use App\Models\Lokasi;
+use App\Models\ODC;
+use App\Models\ODP;
 use App\Models\Paket;
 use App\Models\Pembayaran;
 use App\Models\Perangkat;
 use App\Models\Roles;
+use App\Models\Server;
 use App\Models\User;
 use App\Services\TripayServices;
 use Carbon\Carbon;
@@ -132,7 +136,26 @@ class TripayTransactionsIntegrationTest extends TestCase
 
     public function test_daftar_transaksi_tripay_mencocokkan_lima_status_rekonsiliasi_dan_ringkasan(): void
     {
+        $server = Server::create([
+            'lokasi_server' => 'Server Tripay ODP Test',
+            'ip_address' => '10.88.88.1',
+        ]);
+        $olt = Lokasi::create([
+            'nama_lokasi' => 'OLT-TRIPAY-01',
+            'jumlah_pon' => 8,
+            'id_server' => $server->id,
+        ]);
+        $odc = ODC::create([
+            'nama_odc' => 'ODC-TRIPAY-01',
+            'lokasi_id' => $olt->id,
+        ]);
+        $odp = ODP::create([
+            'nama_odp' => 'ODP-SAPTOSARI-01',
+            'odc_id' => $odc->id,
+        ]);
+
         $custSynced = $this->createCustomer('SYNC01');
+        $custSynced->update(['lokasi_id' => $odp->id]);
         $invSynced = $this->createInvoice($custSynced, [
             'status_id' => 8,
             'reference' => 'T-SYNCED-001',
@@ -284,11 +307,13 @@ class TripayTransactionsIntegrationTest extends TestCase
         $this->assertFalse($byRef['T-SYNCED-001']['can_sync']);
         $this->assertEquals(150000.0, (float) $byRef['T-SYNCED-001']['local_invoice']['total_tagihan']);
         $this->assertSame('31-12-2026', $byRef['T-SYNCED-001']['local_invoice']['jatuh_tempo_formatted']);
+        $this->assertSame('ODP-SAPTOSARI-01', $byRef['T-SYNCED-001']['local_invoice']['customer_odp']);
         $this->assertSame('Pembayaran Tripay', $byRef['T-SYNCED-001']['local_payment']['keterangan']);
 
         $this->assertSame('missing_local', $byRef['T-MISSING-002']['sync_status']);
         $this->assertTrue($byRef['T-MISSING-002']['can_sync']);
         $this->assertSame($invMissing->id, $byRef['T-MISSING-002']['local_invoice']['id']);
+        $this->assertNull($byRef['T-MISSING-002']['local_invoice']['customer_odp']);
         $this->assertEquals(150000.0, (float) $byRef['T-MISSING-002']['local_invoice']['tagihan']);
         $this->assertNull($byRef['T-MISSING-002']['local_payment']);
 
@@ -497,6 +522,7 @@ class TripayTransactionsIntegrationTest extends TestCase
             ->assertSee('value="T-QUERY-888"', false)
             ->assertSee('js-toggle-invoice', false)
             ->assertSee('Informasi Invoice NBilling', false)
+            ->assertSee('inv.customer_odp', false)
             ->assertSee('tt-detail-row', false)
             ->assertSee('tanpa mengirim notifikasi WhatsApp', false);
 
