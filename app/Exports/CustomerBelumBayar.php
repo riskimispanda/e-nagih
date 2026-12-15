@@ -107,11 +107,15 @@ class CustomerBelumBayar implements FromCollection, WithMapping, WithHeadings, W
 
     public function map($invoice): array
     {
-        // Hitung total keseluruhan
-        $totalKeseluruhan = ($invoice->tagihan ?? 0) +
+        // Hitung total keseluruhan setelah diskon
+        $totalKeseluruhan = max(
+            ($invoice->tagihan ?? 0) -
+            ($invoice->diskon_nominal ?? 0) +
             ($invoice->tambahan ?? 0) +
             ($invoice->tunggakan ?? 0) -
-            ($invoice->saldo ?? 0);
+            ($invoice->saldo ?? 0),
+            0
+        );
 
         // Tandai customer yang sudah dihapus
         $namaCustomer = $invoice->customer->nama_customer ?? '-';

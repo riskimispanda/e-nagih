@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Invoice;
+use App\Models\InvoiceBundle;
 use App\Models\Customer;
 use App\Models\Paket;
 use App\Models\Status;
@@ -20,6 +21,7 @@ use App\Models\Rab;
 use App\Models\Perusahaan;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use App\Services\ChatServices;
 use Illuminate\Support\Facades\Log;
@@ -317,7 +319,7 @@ class KeuanganController extends Controller
     ])->get();
 
     // Hitung estimasi
-    $perkiraanPendapatan = $allInvoices->sum(fn($inv) => $inv->tagihan ?? 0);
+    $perkiraanPendapatan = $allInvoices->sum(fn($inv) => max((float) ($inv->tagihan ?? 0) - (float) ($inv->diskon_nominal ?? 0), 0));
     $tambahan = $allInvoices->sum(fn($inv) => $inv->tambahan ?? 0);
     $tunggakan = $allInvoices->sum(fn($inv) => $inv->tunggakan ?? 0);
     $saldo = $allInvoices->sum(fn($inv) => $inv->saldo ?? 0);
@@ -341,40 +343,25 @@ class KeuanganController extends Controller
 
         // Calculate based on status_id
         if ($invoice->status_id == 8) { // Sudah Bayar
-          $totalRevenue += ($invoice->tagihan + $invoice->tambahan - $invoice->tunggakan);
+          $totalRevenue += (max($invoice->tagihan - ($invoice->diskon_nominal ?? 0), 0) + $invoice->tambahan - $invoice->tunggakan);
         } elseif ($invoice->status_id == 7 && $invoice->customer && !$invoice->customer->trashed()) {
           // ✅ Belum Bayar - HANYA untuk customer AKTIF (tidak soft delete)
-          $pendingRevenue += ($invoice->tagihan + $invoice->tambahan + $invoice->tunggakan);
+          $pendingRevenue += (max($invoice->tagihan - ($invoice->diskon_nominal ?? 0), 0) + $invoice->tambahan + $invoice->tunggakan);
         }
       }
     } else {
       // When no month filter (Semua Bulan), calculate from all invoices
 
       // ✅ Total Revenue - termasuk semua customer (aktif + soft delete)
-      $totalRevenue = Invoice::where('status_id', 8)
+      $totalRevenue = (float) Invoice::where('status_id', 8)
         ->whereHas('customer', function ($q) use ($agen_id) {
           $q->withTrashed(); // Include semua customer untuk revenue
           if ($agen_id) {
             $q->where('agen_id', $agen_id);
           }
         })
-        ->sum('tagihan') +
-        Invoice::where('status_id', 8)
-          ->whereHas('customer', function ($q) use ($agen_id) {
-            $q->withTrashed();
-            if ($agen_id) {
-              $q->where('agen_id', $agen_id);
-            }
-          })
-          ->sum('tambahan') -
-        Invoice::where('status_id', 8)
-          ->whereHas('customer', function ($q) use ($agen_id) {
-            $q->withTrashed();
-            if ($agen_id) {
-              $q->where('agen_id', $agen_id);
-            }
-          })
-          ->sum('tunggakan');
+        ->selectRaw('COALESCE(SUM(GREATEST(COALESCE(tagihan, 0) - COALESCE(diskon_nominal, 0), 0) + COALESCE(tambahan, 0) - COALESCE(tunggakan, 0)), 0) as total')
+        ->value('total');
 
       // ✅ Pending Revenue - HANYA untuk customer AKTIF (tidak soft delete)
       $pendingRevenue = Invoice::where('status_id', 7)
@@ -384,7 +371,7 @@ class KeuanganController extends Controller
             $q->where('agen_id', $agen_id);
           }
         })
-        ->selectRaw('SUM(tagihan + tambahan + tunggakan - saldo) as total')
+        ->selectRaw('SUM(GREATEST(COALESCE(tagihan, 0) - COALESCE(diskon_nominal, 0), 0) + COALESCE(tambahan, 0) + COALESCE(tunggakan, 0) - COALESCE(saldo, 0)) as total')
         ->value('total');
 
 
@@ -610,7 +597,7 @@ class KeuanganController extends Controller
 
       // Dihitung langsung di database (aggregate), bukan menarik seluruh baris ke PHP dulu.
       $pendingRevenue = (float) $pendingRevenueQuery
-        ->selectRaw('COALESCE(SUM(COALESCE(tagihan, 0) + COALESCE(tambahan, 0) + COALESCE(tunggakan, 0)), 0) as total')
+        ->selectRaw('COALESCE(SUM(GREATEST(COALESCE(tagihan, 0) - COALESCE(diskon_nominal, 0), 0) + COALESCE(tambahan, 0) + COALESCE(tunggakan, 0)), 0) as total')
         ->value('total');
 
       // PERBAIKAN: Total Invoices - Include soft deleted customers
@@ -2043,8 +2030,10 @@ class KeuanganController extends Controller
         'tipe_pembayaran' => 'required|in:reguler,diskon',
       ]);
 
-      // Nominal yang akan dibayar sesuai pilihan
-      $bayarTagihan = in_array('tagihan', $pilihan) ? $invoice->tagihan : 0;
+      // Nominal yang akan dibayar sesuai pilihan (tagihan pokok memperhitungkan potongan diskon invoice)
+      $diskonNominal = (float) ($invoice->diskon_nominal ?? 0);
+      $tagihanSetelahDiskon = max((float) ($invoice->tagihan ?? 0) - $diskonNominal, 0);
+      $bayarTagihan = in_array('tagihan', $pilihan) ? $tagihanSetelahDiskon : 0;
       $bayarTambahan = in_array('tambahan', $pilihan) ? $invoice->tambahan : 0;
       $bayarTunggakan = in_array('tunggakan', $pilihan) ? $invoice->tunggakan : 0;
 
@@ -2161,10 +2150,11 @@ class KeuanganController extends Controller
         $merchant = 'INV-' . $customer->id . '-' . time();
 
         if (!$sudahAda) {
-          Invoice::create([
+          $nextTagihanPokok = (float) ($customer->paket->harga ?? 0);
+          Invoice::create(array_merge([
             'customer_id' => $invoice->customer_id,
             'paket_id' => $customer->paket_id,
-            'tagihan' => $customer->paket->harga,
+            'tagihan' => $nextTagihanPokok,
             'tambahan' => $newTambahan,
             'tunggakan' => $newTunggakan,
             'saldo' => $saldoBaru,
@@ -2174,7 +2164,7 @@ class KeuanganController extends Controller
             'updated_at' => $tanggalAwal,
             'jatuh_tempo' => $tanggalJatuhTempo,
             'tanggal_blokir' => $invoice->tanggal_blokir,
-          ]);
+          ], Invoice::buildDiscountAttributes($customer, $nextTagihanPokok)));
         }
       }
 
@@ -3504,6 +3494,232 @@ class KeuanganController extends Controller
   }
 
   /**
+   * Atur atau ubah persentase diskon custom untuk sebuah invoice (dan opsional sebagai default pelanggan).
+   */
+  public function updateInvoiceDiscount(Request $request, $id)
+  {
+    $user = auth()->user();
+    $roleName = $user?->roles?->name ?? '';
+    if (!$user || !in_array($roleName, ['Super Admin', 'Admin Keuangan'], true)) {
+      return response()->json([
+        'success' => false,
+        'message' => 'Anda tidak memiliki hak akses untuk mengatur diskon.',
+      ], 403);
+    }
+
+    $validated = $request->validate([
+      'diskon_persen' => 'required|numeric|min:0|max:100',
+      'catatan_diskon' => 'nullable|string|max:255',
+      'apply_to_customer' => 'nullable|boolean',
+    ]);
+
+    $invoice = Invoice::with([
+      'customer' => function ($q) {
+        $q->withTrashed();
+      },
+      'paket',
+      'status',
+    ])->findOrFail($id);
+
+    if ((int) $invoice->status_id === 8) {
+      return response()->json([
+        'success' => false,
+        'message' => 'Invoice yang sudah dibayar tidak dapat diubah diskonnya.',
+      ], 422);
+    }
+
+    $persen = round((float) $validated['diskon_persen'], 2);
+    $tagihanPokok = (float) ($invoice->tagihan ?? 0);
+    $nominal = Invoice::calculateDiscountNominal($tagihanPokok, $persen);
+    $rawCatatan = isset($validated['catatan_diskon']) ? trim((string) $validated['catatan_diskon']) : '';
+    $catatan = ($persen > 0 && $rawCatatan !== '') ? $rawCatatan : null;
+    $applyToCustomer = filter_var($validated['apply_to_customer'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+    $oldReference = '';
+
+    DB::transaction(function () use ($invoice, $persen, $nominal, $catatan, $applyToCustomer, $user, &$oldReference) {
+      $oldPersen = (float) ($invoice->diskon_persen ?? 0);
+      $oldReference = trim((string) ($invoice->reference ?? ''));
+
+      $updateData = [
+        'diskon_persen' => $persen,
+        'diskon_nominal' => $nominal,
+        'catatan_diskon' => $catatan,
+        'diskon_updated_by' => $user->id,
+      ];
+
+      // Jika sudah ada reference Tripay UNPAID dengan nominal lama, reset agar transaksi baru memakai nominal terbaru
+      if ($oldReference !== '') {
+        $updateData['reference'] = null;
+      }
+
+      $invoice->update($updateData);
+
+      if ($applyToCustomer && $invoice->customer) {
+        $invoice->customer->update([
+          'diskon_persen' => $persen,
+          'catatan_diskon' => $catatan,
+        ]);
+      }
+
+      $customerName = $invoice->customer->nama_customer ?? ('Customer #' . $invoice->customer_id);
+      $logSuffix = $applyToCustomer ? ' (diterapkan ke profil pelanggan untuk bulan berikutnya)' : ' (khusus invoice ini)';
+      activity('discount')
+        ->performedOn($invoice)
+        ->causedBy($user)
+        ->log(
+          sprintf(
+            'Mengubah diskon invoice #%d (%s) dari %.2f%% menjadi %.2f%% (potongan Rp %s)%s',
+            $invoice->id,
+            $customerName,
+            $oldPersen,
+            $persen,
+            number_format($nominal, 0, ',', '.'),
+            $logSuffix
+          )
+        );
+    });
+
+    if ($oldReference !== '') {
+      Cache::forget('tripay_active_tx_' . md5($oldReference));
+    }
+
+    $invoice->refresh();
+    $invoice->load(['customer' => fn ($q) => $q->withTrashed()]);
+
+    return response()->json([
+      'success' => true,
+      'message' => $persen > 0
+        ? sprintf('Diskon %s%% (Rp %s) berhasil disimpan.', rtrim(rtrim(number_format($persen, 2, '.', ''), '0'), '.'), number_format($nominal, 0, ',', '.'))
+        : 'Diskon invoice berhasil dihapus (kembali ke harga normal).',
+      'data' => [
+        'invoice_id' => $invoice->id,
+        'diskon_persen' => (float) $invoice->diskon_persen,
+        'diskon_nominal' => (float) $invoice->diskon_nominal,
+        'catatan_diskon' => $invoice->catatan_diskon,
+        'total_net' => $invoice->net_tagihan,
+        'customer_diskon_persen' => (float) ($invoice->customer->diskon_persen ?? 0),
+        'reference_reset' => $oldReference !== '',
+      ],
+    ]);
+  }
+
+  /**
+   * Daftar seluruh invoice belum dibayar milik seorang pelanggan (lintas bulan & tahun) untuk modal Gabung Invoice.
+   */
+  public function getCustomerUnpaidInvoices($customerId)
+  {
+    $user = auth()->user();
+    $roleName = $user?->roles?->name ?? '';
+    if (!$user || !in_array($roleName, ['Super Admin', 'Admin Keuangan'], true)) {
+      return response()->json([
+        'success' => false,
+        'message' => 'Anda tidak memiliki hak akses.',
+      ], 403);
+    }
+
+    $customer = Customer::withTrashed()->findOrFail($customerId);
+
+    $unpaidInvoices = Invoice::with(['paket', 'status'])
+      ->where('customer_id', $customer->id)
+      ->where('status_id', '!=', 8)
+      ->orderBy('jatuh_tempo', 'asc')
+      ->get()
+      ->map(function (Invoice $inv) {
+        $periode = $inv->jatuh_tempo
+          ? Carbon::parse($inv->jatuh_tempo)->locale('id')->isoFormat('MMMM YYYY')
+          : '-';
+        return [
+          'id' => $inv->id,
+          'periode_label' => $periode,
+          'jatuh_tempo_formatted' => $inv->jatuh_tempo ? Carbon::parse($inv->jatuh_tempo)->format('d-m-Y') : '-',
+          'paket_name' => $inv->paket->nama_paket ?? '-',
+          'status_name' => $inv->status->nama_status ?? 'Belum Bayar',
+          'tagihan' => (float) ($inv->tagihan ?? 0),
+          'diskon_persen' => (float) ($inv->diskon_persen ?? 0),
+          'diskon_nominal' => (float) ($inv->diskon_nominal ?? 0),
+          'tambahan' => (float) ($inv->tambahan ?? 0),
+          'tunggakan' => (float) ($inv->tunggakan ?? 0),
+          'saldo' => (float) ($inv->saldo ?? 0),
+          'net_tagihan' => (float) $inv->net_tagihan,
+        ];
+      })
+      ->values();
+
+    return response()->json([
+      'success' => true,
+      'data' => [
+        'customer' => [
+          'id' => $customer->id,
+          'nama_customer' => $customer->nama_customer,
+          'no_hp' => $customer->no_hp,
+        ],
+        'invoices' => $unpaidInvoices,
+      ],
+    ]);
+  }
+
+  /**
+   * Membuat atau mengambil link pembayaran gabungan (InvoiceBundle) untuk 2+ invoice milik pelanggan yang sama.
+   */
+  public function createInvoiceBundle(Request $request)
+  {
+    $user = auth()->user();
+    $roleName = $user?->roles?->name ?? '';
+    if (!$user || !in_array($roleName, ['Super Admin', 'Admin Keuangan'], true)) {
+      return response()->json([
+        'success' => false,
+        'message' => 'Anda tidak memiliki hak akses untuk membuat link gabungan.',
+      ], 403);
+    }
+
+    $validated = $request->validate([
+      'customer_id' => 'required|integer',
+      'invoice_ids' => 'required|array|min:2',
+      'invoice_ids.*' => 'required|integer',
+    ]);
+
+    try {
+      $bundle = InvoiceBundle::findOrCreateForInvoices(
+        (int) $validated['customer_id'],
+        $validated['invoice_ids'],
+        $user->id
+      );
+    } catch (\InvalidArgumentException $e) {
+      return response()->json([
+        'success' => false,
+        'message' => $e->getMessage(),
+      ], 422);
+    }
+
+    activity('payment')
+      ->performedOn($bundle)
+      ->causedBy($user)
+      ->log(
+        sprintf(
+          'Membuat link pembayaran gabungan %s untuk pelanggan %s (%d invoice, Rp %s)',
+          $bundle->merchant_ref,
+          $bundle->customer->nama_customer ?? ('Customer #' . $bundle->customer_id),
+          $bundle->items->count(),
+          number_format($bundle->total_amount, 0, ',', '.')
+        )
+      );
+
+    return response()->json([
+      'success' => true,
+      'message' => 'Link pembayaran gabungan berhasil dibuat.',
+      'data' => [
+        'bundle_id' => $bundle->id,
+        'token' => $bundle->token,
+        'merchant_ref' => $bundle->merchant_ref,
+        'total_amount' => (float) $bundle->total_amount,
+        'invoice_count' => $bundle->items->count(),
+        'bundle_url' => route('payment.bundle.show', $bundle->token),
+      ],
+    ]);
+  }
+
+  /**
    * Kirim broadcast WhatsApp reminder pembayaran (template: reminder_pembayaran)
    * secara bertahap (batching) mengikuti filter aktif pada halaman /data/pendapatan.
    */
@@ -3646,6 +3862,7 @@ class KeuanganController extends Controller
       $totalTagihan = (float) $invoiceGroup->sum(function ($inv) {
         return max(
           (float) ($inv->tagihan ?? 0)
+            - (float) ($inv->diskon_nominal ?? 0)
             + (float) ($inv->tambahan ?? 0)
             + (float) ($inv->tunggakan ?? 0)
             - (float) ($inv->saldo ?? 0),
@@ -3787,6 +4004,7 @@ class KeuanganController extends Controller
     $references = [];
     $merchantRefs = [];
     $parsedInvoiceIds = [];
+    $parsedBundleIds = [];
 
     foreach ($transactions as $tx) {
       if (!empty($tx['reference'])) {
@@ -3797,6 +4015,8 @@ class KeuanganController extends Controller
         $merchantRefs[] = $mRef;
         if (preg_match('/^INV-(\d+)-\d+$/i', $mRef, $matches)) {
           $parsedInvoiceIds[] = (int) $matches[1];
+        } elseif (preg_match('/^BND-(\d+)-\d+$/i', $mRef, $matches)) {
+          $parsedBundleIds[] = (int) $matches[1];
         }
       }
     }
@@ -3804,6 +4024,44 @@ class KeuanganController extends Controller
     $references = array_values(array_unique($references));
     $merchantRefs = array_values(array_unique($merchantRefs));
     $parsedInvoiceIds = array_values(array_unique($parsedInvoiceIds));
+    $parsedBundleIds = array_values(array_unique($parsedBundleIds));
+
+    $matchedBundles = collect();
+    if (!empty($references) || !empty($merchantRefs) || !empty($parsedBundleIds)) {
+      $matchedBundles = InvoiceBundle::with([
+        'customer' => function ($q) {
+          $q->withTrashed()->with('odp');
+        },
+        'items.invoice.paket',
+        'items.invoice.status',
+        'items.invoice.pembayaran',
+      ])
+        ->where(function ($q) use ($references, $merchantRefs, $parsedBundleIds) {
+          if (!empty($references)) {
+            $q->orWhereIn('reference', $references);
+          }
+          if (!empty($merchantRefs)) {
+            $q->orWhereIn('merchant_ref', $merchantRefs);
+          }
+          if (!empty($parsedBundleIds)) {
+            $q->orWhereIn('id', $parsedBundleIds);
+          }
+        })
+        ->get();
+    }
+
+    $bundlesByRef = [];
+    $bundlesByMerchantRef = [];
+    $bundlesById = [];
+    foreach ($matchedBundles as $bnd) {
+      if (!empty($bnd->reference)) {
+        $bundlesByRef[$bnd->reference] = $bnd;
+      }
+      if (!empty($bnd->merchant_ref)) {
+        $bundlesByMerchantRef[$bnd->merchant_ref] = $bnd;
+      }
+      $bundlesById[$bnd->id] = $bnd;
+    }
 
     $matchedInvoices = collect();
     if (!empty($references) || !empty($merchantRefs) || !empty($parsedInvoiceIds)) {
@@ -3862,6 +4120,102 @@ class KeuanganController extends Controller
         ? (float) $tx['amount_received']
         : $amount;
 
+      $bundle = null;
+      if ($ref !== '' && isset($bundlesByRef[$ref])) {
+        $bundle = $bundlesByRef[$ref];
+      } elseif ($mRef !== '' && isset($bundlesByMerchantRef[$mRef])) {
+        $bundle = $bundlesByMerchantRef[$mRef];
+      } elseif ($mRef !== '' && preg_match('/^BND-(\d+)-(\d+)$/i', $mRef, $matches) && isset($bundlesById[(int) $matches[1]])) {
+        $cand = $bundlesById[(int) $matches[1]];
+        if ((int) $cand->customer_id === (int) $matches[2]) {
+          $bundle = $cand;
+        }
+      }
+
+      if ($bundle) {
+        if ($txStatus === 'PAID') {
+          $summary['paid_count']++;
+          $summary['paid_amount_received'] += $amountReceived;
+        }
+
+        $memberInvoices = $bundle->items->pluck('invoice')->filter()->sortBy('jatuh_tempo')->values();
+        $unpaidMemberCount = $memberInvoices->filter(fn ($inv) => (int) $inv->status_id !== 8 || $inv->pembayaran->isEmpty())->count();
+        $bundleExpectedTotal = (float) $memberInvoices->sum(fn ($inv) => $inv->net_tagihan);
+        $bundleLocalPaidTotal = (float) $memberInvoices->sum(function ($inv) {
+          $p = $inv->pembayaran->sortByDesc('id')->first();
+          return $p ? (float) ($p->jumlah_bayar ?? 0) : 0.0;
+        });
+
+        if ($memberInvoices->isEmpty()) {
+          $syncStatus = 'invoice_not_found';
+        } elseif ($txStatus !== 'PAID') {
+          $syncStatus = 'not_paid';
+        } elseif ($unpaidMemberCount > 0 || $bundle->status !== 'paid') {
+          $syncStatus = 'missing_local';
+          $summary['missing_local_count']++;
+        } else {
+          $matchesReceived = abs($bundleLocalPaidTotal - $amountReceived) <= max(1, $memberInvoices->count());
+          $matchesExpected = abs($bundleLocalPaidTotal - $bundleExpectedTotal) <= max(1, $memberInvoices->count());
+          if ($matchesReceived || $matchesExpected) {
+            $syncStatus = 'synced';
+            $summary['synced_count']++;
+          } else {
+            $syncStatus = 'amount_mismatch';
+            $summary['mismatch_count']++;
+          }
+        }
+
+        $mapped[] = [
+          'reference' => $ref,
+          'merchant_ref' => $mRef,
+          'payment_method' => (string) ($tx['payment_method'] ?? ''),
+          'payment_name' => (string) ($tx['payment_name'] ?? $tx['payment_method'] ?? '-'),
+          'pay_code' => $tx['pay_code'] ?? null,
+          'customer_name' => (string) ($tx['customer_name'] ?? '-'),
+          'customer_email' => $tx['customer_email'] ?? null,
+          'customer_phone' => $tx['customer_phone'] ?? null,
+          'amount' => $amount,
+          'fee_merchant' => (float) ($tx['fee_merchant'] ?? 0),
+          'fee_customer' => (float) ($tx['fee_customer'] ?? 0),
+          'total_fee' => $totalFee,
+          'amount_received' => $amountReceived,
+          'status' => $txStatus,
+          'checkout_url' => $tx['checkout_url'] ?? null,
+          'order_items' => is_array($tx['order_items'] ?? null) ? $tx['order_items'] : [],
+          'created_at' => !empty($tx['created_at']) ? Carbon::createFromTimestamp((int) $tx['created_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
+          'paid_at' => !empty($tx['paid_at']) ? Carbon::createFromTimestamp((int) $tx['paid_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
+          'expired_at' => !empty($tx['expired_at']) ? Carbon::createFromTimestamp((int) $tx['expired_at'])->timezone('Asia/Jakarta')->format('d-m-Y H:i:s') : null,
+          'sync_status' => $syncStatus,
+          'can_sync' => $syncStatus === 'missing_local',
+          'is_bundle' => true,
+          'bundle_info' => [
+            'id' => $bundle->id,
+            'token' => $bundle->token,
+            'invoice_count' => $memberInvoices->count(),
+            'unpaid_count' => $unpaidMemberCount,
+            'customer_name' => $bundle->customer->nama_customer ?? '-',
+            'customer_phone' => $bundle->customer->no_hp ?? null,
+            'customer_odp' => $bundle->customer->odp->nama_odp ?? null,
+            'total_expected' => $bundleExpectedTotal,
+            'total_local_paid' => $bundleLocalPaidTotal,
+            'invoices' => $memberInvoices->map(function ($inv) {
+              $periode = $inv->jatuh_tempo ? Carbon::parse($inv->jatuh_tempo)->locale('id')->isoFormat('MMMM YYYY') : '-';
+              return [
+                'id' => $inv->id,
+                'periode_label' => $periode,
+                'paket_name' => $inv->paket->nama_paket ?? '-',
+                'status_id' => (int) $inv->status_id,
+                'status_name' => $inv->status->nama_status ?? ((int) $inv->status_id === 8 ? 'Sudah Bayar' : 'Belum Bayar'),
+                'net_tagihan' => (float) $inv->net_tagihan,
+              ];
+            })->values()->all(),
+          ],
+          'local_invoice' => null,
+          'local_payment' => null,
+        ];
+        continue;
+      }
+
       $invoice = null;
       if ($ref !== '' && isset($byReference[$ref])) {
         $invoice = $byReference[$ref];
@@ -3880,6 +4234,7 @@ class KeuanganController extends Controller
 
       $expectedInvoice = $invoice ? max(
         (float) ($invoice->tagihan ?? 0)
+        - (float) ($invoice->diskon_nominal ?? 0)
         + (float) ($invoice->tambahan ?? 0)
         + (float) ($invoice->tunggakan ?? 0)
         - (float) ($invoice->saldo ?? 0),
@@ -3942,6 +4297,8 @@ class KeuanganController extends Controller
           'status_id' => (int) $invoice->status_id,
           'status_name' => $invoice->status->nama_status ?? ((int) $invoice->status_id === 8 ? 'Sudah Bayar' : 'Belum Bayar'),
           'tagihan' => (float) ($invoice->tagihan ?? 0),
+          'diskon_persen' => (float) ($invoice->diskon_persen ?? 0),
+          'diskon_nominal' => (float) ($invoice->diskon_nominal ?? 0),
           'tambahan' => (float) ($invoice->tambahan ?? 0),
           'tunggakan' => (float) ($invoice->tunggakan ?? 0),
           'saldo' => (float) ($invoice->saldo ?? 0),
@@ -4003,6 +4360,20 @@ class KeuanganController extends Controller
 
     $trxReference = (string) ($trx['reference'] ?? $reference);
     $trxMerchantRef = (string) ($trx['merchant_ref'] ?? '');
+
+    $bundle = InvoiceBundle::where('reference', $trxReference)->first();
+    if (!$bundle && $trxMerchantRef !== '') {
+      $bundle = InvoiceBundle::where('merchant_ref', $trxMerchantRef)->first();
+    }
+    if (!$bundle && $trxMerchantRef !== '' && preg_match('/^BND-(\d+)-(\d+)$/i', $trxMerchantRef, $matches)) {
+      $bundle = InvoiceBundle::where('id', (int) $matches[1])
+        ->where('customer_id', (int) $matches[2])
+        ->first();
+    }
+
+    if ($bundle) {
+      return $this->syncBundleTripayTransaction($bundle, $trx, $trxReference, $trxMerchantRef);
+    }
 
     $invoiceId = Invoice::where('reference', $trxReference)->value('id');
     if (!$invoiceId && $trxMerchantRef !== '') {
@@ -4088,16 +4459,17 @@ class KeuanganController extends Controller
           ->exists();
 
         if (!$sudahAda) {
-          Invoice::create([
+          $nextTagihanPokok = (float) ($invoice->paket->harga ?? $customer->paket->harga ?? 0);
+          Invoice::create(array_merge([
             'customer_id' => $invoice->customer_id,
-            'tagihan' => $invoice->paket->harga ?? $customer->paket->harga ?? 0,
+            'tagihan' => $nextTagihanPokok,
             'paket_id' => $customer->paket_id ?? $invoice->paket_id,
             'tambahan' => 0,
             'status_id' => 7,
             'jatuh_tempo' => $bulanDepan->copy()->endOfMonth()->setTime(23, 59, 59),
             'tanggal_blokir' => $invoice->tanggal_blokir,
             'metode_bayar' => $metodeBayar,
-          ]);
+          ], Invoice::buildDiscountAttributes($customer, $nextTagihanPokok)));
         }
       }
 
@@ -4161,6 +4533,192 @@ class KeuanganController extends Controller
       'data' => [
         'invoice_id' => $result['invoice_id'],
         'pembayaran_id' => $result['pembayaran_id'],
+        'jumlah_bayar' => $result['jumlah_bayar'],
+      ],
+    ]);
+  }
+
+  protected function syncBundleTripayTransaction(
+    InvoiceBundle $bundle,
+    array $trx,
+    string $trxReference,
+    string $trxMerchantRef
+  ) {
+    $result = DB::transaction(function () use ($bundle, $trx, $trxReference, $trxMerchantRef) {
+      $lockedBundle = InvoiceBundle::whereKey($bundle->id)->lockForUpdate()->first();
+      if (!$lockedBundle) {
+        return ['not_found' => true];
+      }
+
+      $memberIds = $lockedBundle->items()->pluck('invoice_id')->all();
+      $memberInvoices = Invoice::with([
+        'customer' => function ($q) {
+          $q->withTrashed()->with(['paket', 'router']);
+        },
+        'paket',
+      ])
+        ->whereIn('id', $memberIds)
+        ->orderBy('jatuh_tempo', 'asc')
+        ->lockForUpdate()
+        ->get();
+
+      $paidIds = Pembayaran::whereIn('invoice_id', $memberIds)
+        ->pluck('invoice_id')
+        ->map(fn ($id) => (int) $id)
+        ->all();
+
+      $unpaidInvoices = $memberInvoices
+        ->filter(fn (Invoice $inv) => (int) $inv->status_id !== 8 && !in_array((int) $inv->id, $paidIds, true))
+        ->values();
+
+      if ($lockedBundle->status === 'paid' && $unpaidInvoices->isEmpty()) {
+        return [
+          'already_synced' => true,
+          'bundle_id' => $lockedBundle->id,
+          'invoice_id' => $memberInvoices->first()?->id,
+        ];
+      }
+
+      $metodeBayar = (string) ($trx['payment_name'] ?? $trx['payment_method'] ?? 'Tripay');
+      $paidAt = !empty($trx['paid_at'])
+        ? Carbon::createFromTimestamp((int) $trx['paid_at'])->timezone('Asia/Jakarta')
+        : now();
+      $customer = $memberInvoices->first()?->customer ?? Customer::withTrashed()->with(['paket', 'router'])->find($lockedBundle->customer_id);
+      $customerName = $customer->nama_customer ?? ($trx['customer_name'] ?? 'Pelanggan');
+
+      $recordedTotal = 0.0;
+      $periodLabels = [];
+
+      foreach ($unpaidInvoices as $inv) {
+        $invAmount = (float) $inv->net_tagihan;
+        $invPeriode = $inv->jatuh_tempo
+          ? Carbon::parse($inv->jatuh_tempo)->locale('id')->isoFormat('MMMM YYYY')
+          : ('#' . $inv->id);
+
+        $inv->update([
+          'status_id' => 8,
+          'reference' => $trxReference,
+          'merchant_ref' => $inv->merchant_ref ?: $trxMerchantRef,
+          'metode_bayar' => $metodeBayar,
+        ]);
+
+        Pembayaran::create([
+          'invoice_id' => $inv->id,
+          'status_id' => 8,
+          'jumlah_bayar' => $invAmount,
+          'metode_bayar' => $metodeBayar,
+          'keterangan' => 'Sinkronisasi Tripay Gabungan (' . $trxReference . ') - ' . $customerName . ' Periode ' . $invPeriode . ' via ' . $metodeBayar,
+          'tanggal_bayar' => $paidAt->toDateString(),
+          'tipe_pembayaran' => ((float) ($inv->diskon_nominal ?? 0) > 0) ? Pembayaran::TIPE_DISKON : Pembayaran::TIPE_REGULER,
+          'saldo' => $inv->saldo ?? 0,
+        ]);
+
+        $recordedTotal += $invAmount;
+        $periodLabels[] = $invPeriode . ' (#' . $inv->id . ')';
+      }
+
+      if ($recordedTotal > 0) {
+        Kas::create([
+          'debit' => $recordedTotal,
+          'kas_id' => 1,
+          'tanggal_kas' => $paidAt,
+          'keterangan' => 'Pembayaran gabungan dari ' . $customerName . ' via ' . $metodeBayar . ' [' . implode(', ', $periodLabels) . '] (Sync Tripay ' . $trxReference . ')',
+          'status_id' => 3,
+        ]);
+      }
+
+      $latestInvoice = $memberInvoices->sortByDesc('jatuh_tempo')->first();
+      if ($latestInvoice && $latestInvoice->jatuh_tempo && $customer && !$customer->trashed()) {
+        $bulanDepan = Carbon::parse($latestInvoice->jatuh_tempo)->addMonthsNoOverflow(1);
+        $sudahAda = Invoice::where('customer_id', $customer->id)
+          ->whereMonth('jatuh_tempo', $bulanDepan->month)
+          ->whereYear('jatuh_tempo', $bulanDepan->year)
+          ->exists();
+
+        if (!$sudahAda) {
+          $nextTagihanPokok = (float) ($latestInvoice->paket->harga ?? $customer->paket->harga ?? 0);
+          Invoice::create(array_merge([
+            'customer_id' => $customer->id,
+            'tagihan' => $nextTagihanPokok,
+            'paket_id' => $customer->paket_id ?? $latestInvoice->paket_id,
+            'tambahan' => 0,
+            'status_id' => 7,
+            'jatuh_tempo' => $bulanDepan->copy()->endOfMonth()->setTime(23, 59, 59),
+            'tanggal_blokir' => $latestInvoice->tanggal_blokir,
+            'metode_bayar' => $metodeBayar,
+          ], Invoice::buildDiscountAttributes($customer, $nextTagihanPokok)));
+        }
+      }
+
+      $lockedBundle->update([
+        'status' => 'paid',
+        'reference' => $trxReference,
+        'merchant_ref' => $trxMerchantRef !== '' ? $trxMerchantRef : $lockedBundle->merchant_ref,
+        'metode_bayar' => $metodeBayar,
+        'paid_at' => $paidAt,
+      ]);
+
+      activity('payment')
+        ->performedOn($lockedBundle)
+        ->causedBy(auth()->user())
+        ->log('Sinkronisasi transaksi gabungan Tripay ' . $trxReference . ' untuk ' . $customerName . ' oleh ' . (auth()->user()->name ?? 'Sistem'));
+
+      return [
+        'already_synced' => false,
+        'bundle_id' => $lockedBundle->id,
+        'invoice_id' => $latestInvoice?->id,
+        'jumlah_bayar' => $recordedTotal,
+        'customer' => $customer,
+      ];
+    });
+
+    if ($result['not_found'] ?? false) {
+      return response()->json([
+        'success' => false,
+        'message' => 'Bundle pembayaran lokal tidak ditemukan.',
+      ], 404);
+    }
+
+    if ($result['already_synced'] ?? false) {
+      return response()->json([
+        'success' => true,
+        'already_synced' => true,
+        'message' => 'Transaksi gabungan ini sudah tercatat lunas di NBilling.',
+        'data' => [
+          'bundle_id' => $result['bundle_id'],
+          'invoice_id' => $result['invoice_id'],
+        ],
+      ]);
+    }
+
+    $customer = $result['customer'] ?? null;
+    if ($customer && !$customer->trashed() && (int) $customer->status_id === 9) {
+      try {
+        if ($customer->router && $customer->paket) {
+          $mikrotik = new MikrotikServices();
+          $client = MikrotikServices::connect($customer->router);
+          $mikrotik->removeActiveConnections($client, $customer->usersecret);
+          $mikrotik->unblokUser($client, $customer->usersecret, $customer->paket->paket_name);
+        }
+        $customer->update(['status_id' => 3]);
+      } catch (Exception $e) {
+        Log::error('Gagal unblock customer saat sync bundle Tripay', [
+          'customer_id' => $customer->id,
+          'reference' => $trxReference,
+          'error' => $e->getMessage(),
+        ]);
+      }
+    }
+
+    Cache::forget('tripay_active_tx_' . md5($trxReference));
+
+    return response()->json([
+      'success' => true,
+      'already_synced' => false,
+      'message' => "Transaksi gabungan {$trxReference} berhasil disinkronkan ke Pembayaran NBilling.",
+      'data' => [
+        'bundle_id' => $result['bundle_id'],
+        'invoice_id' => $result['invoice_id'],
         'jumlah_bayar' => $result['jumlah_bayar'],
       ],
     ]);

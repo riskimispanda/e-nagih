@@ -46,6 +46,8 @@ class Customer extends Model
         'remote',
         'cek',
         'warning_sent',
+        'diskon_persen',
+        'catatan_diskon',
         'deleted_at'
     ];
 
@@ -53,6 +55,7 @@ class Customer extends Model
 
     protected $casts = [
         'tanggal_selesai' => 'datetime',
+        'diskon_persen' => 'float',
     ];
 
     protected static function boot()

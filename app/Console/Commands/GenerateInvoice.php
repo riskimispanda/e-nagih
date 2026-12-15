@@ -60,15 +60,16 @@ class GenerateInvoice extends Command
             // Generate Merchant Reference 
             $merchant = 'INV-' . $customer->id . '-' . time();
 
-            // Buat invoice bulan depan
-            $invoice = Invoice::create([
+            // Buat invoice bulan depan (bawa diskon default pelanggan bila ada)
+            $tagihanPokok = (float) ($customer->paket->harga ?? 0);
+            $invoice = Invoice::create(array_merge([
                 'customer_id' => $customer->id,
                 'paket_id'    => $customer->paket_id,
                 'status_id'   => 7, // Belum Dibayar
-                'tagihan'     => $customer->paket->harga,
+                'tagihan'     => $tagihanPokok,
                 'merchant_ref' => $merchant,
                 'jatuh_tempo' => $jatuhTempoBulanDepan,
-            ]);
+            ], Invoice::buildDiscountAttributes($customer, $tagihanPokok)));
 
             $this->info("✅ Invoice dibuat untuk {$customer->nama_customer} | Rp " . number_format($invoice->tagihan, 0, ',', '.') . " | Jatuh Tempo: " . $invoice->jatuh_tempo->format('d-m-Y'));
             $generatedCount++;

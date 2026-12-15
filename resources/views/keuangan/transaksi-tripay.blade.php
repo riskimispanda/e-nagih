@@ -1632,6 +1632,96 @@
       }
 
       function renderInvoiceDetailPanel(tx) {
+        if (tx.is_bundle && tx.bundle_info) {
+          const b = tx.bundle_info;
+          const memberListHtml = (b.invoices || []).map(function (inv) {
+            const isPaidMember = Number(inv.status_id) === 8;
+            return `
+              <div class="tt-breakdown-row">
+                <span>#${escapeHtml(inv.id)} &middot; ${escapeHtml(inv.periode_label)} (${escapeHtml(inv.paket_name)})</span>
+                <span class="d-inline-flex align-items-center gap-2">
+                  <span class="tt-badge ${isPaidMember ? 'tt-badge--success' : 'tt-badge--warn'}">${escapeHtml(inv.status_name)}</span>
+                  <span class="fw-bold">Rp ${formatNumber(inv.net_tagihan || 0)}</span>
+                </span>
+              </div>
+            `;
+          }).join('');
+
+          const orderItemsBundle = Array.isArray(tx.order_items) ? tx.order_items : [];
+          const orderItemsBundleHtml = orderItemsBundle.map(function (item) {
+            const name = escapeHtml(item.name || item.sku || 'Item');
+            const qty = Number(item.quantity || 1);
+            const subtotal = Number(item.subtotal ?? (Number(item.price || 0) * qty));
+            return `
+              <div class="tt-breakdown-row">
+                <span>${name} &times; ${formatNumber(qty)}</span>
+                <span>Rp ${formatNumber(subtotal)}</span>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="tt-detail-panel">
+              <div class="tt-detail-grid">
+                <div class="tt-detail-card">
+                  <div class="tt-detail-card-head">
+                    <span class="tt-detail-card-title">
+                      <i class="bx bx-layer" aria-hidden="true"></i>
+                      <span>Rincian Gabungan (${formatNumber(b.invoice_count || 0)} Invoice)</span>
+                    </span>
+                    <span class="tt-badge tt-badge--info tt-mono">#BND-${escapeHtml(b.id)}</span>
+                  </div>
+                  <div class="tt-kv-grid">
+                    <div class="tt-kv-item">
+                      <span class="tt-kv-label">Pelanggan</span>
+                      <span class="tt-kv-value">${escapeHtml(b.customer_name || '-')}</span>
+                    </div>
+                    <div class="tt-kv-item">
+                      <span class="tt-kv-label">No. HP</span>
+                      <span class="tt-kv-value tt-tabular">${escapeHtml(b.customer_phone || '-')}</span>
+                    </div>
+                    <div class="tt-kv-item tt-kv-item--full">
+                      <span class="tt-kv-label">ODP</span>
+                      <span class="tt-kv-value">${escapeHtml(b.customer_odp || '-')}</span>
+                    </div>
+                  </div>
+                  <div class="tt-breakdown-box tt-tabular">
+                    ${memberListHtml}
+                    <div class="tt-breakdown-row tt-breakdown-row--total">
+                      <span>Total Tagihan Gabungan</span>
+                      <span>Rp ${formatNumber(b.total_expected || 0)}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="tt-detail-card">
+                  <div class="tt-detail-card-head">
+                    <span class="tt-detail-card-title">
+                      <i class="bx bx-receipt" aria-hidden="true"></i>
+                      <span>Rincian Transaksi Tripay</span>
+                    </span>
+                    ${renderSyncStatusBadge(tx)}
+                  </div>
+                  <div class="tt-breakdown-box tt-tabular">
+                    ${orderItemsBundleHtml}
+                    <div class="tt-breakdown-row">
+                      <span>Total Dibayar Pelanggan (Gross)</span>
+                      <span>Rp ${formatNumber(tx.amount || 0)}</span>
+                    </div>
+                    <div class="tt-breakdown-row">
+                      <span>Fee Merchant / Fee Customer</span>
+                      <span>Rp ${formatNumber(tx.fee_merchant || 0)} / Rp ${formatNumber(tx.fee_customer || 0)}</span>
+                    </div>
+                    <div class="tt-breakdown-row tt-breakdown-row--total">
+                      <span>Dana Bersih Diterima Merchant</span>
+                      <span>Rp ${formatNumber(tx.amount_received || 0)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
         const inv = tx.local_invoice;
         const pay = tx.local_payment;
 
@@ -1846,9 +1936,11 @@
             ? `<button type="button" class="tt-copy-btn js-copy-ref" data-ref="${safeRef}" title="Salin reference ${safeRef}" aria-label="Salin reference ${safeRef}"><i class="bx bx-copy" aria-hidden="true"></i></button>`
             : '';
 
-          const localInfo = tx.local_invoice
-            ? `<div class="tt-local-link-text">NBilling: ${escapeHtml(tx.local_invoice.customer_name)} (${escapeHtml(tx.local_invoice.paket_name)})</div>`
-            : '<div class="tt-subtext">Belum terhubung invoice lokal</div>';
+          const localInfo = tx.is_bundle && tx.bundle_info
+            ? `<div class="tt-local-link-text">Gabungan (${formatNumber(tx.bundle_info.invoice_count || 0)} Invoice): ${escapeHtml(tx.bundle_info.customer_name)}</div>`
+            : (tx.local_invoice
+              ? `<div class="tt-local-link-text">NBilling: ${escapeHtml(tx.local_invoice.customer_name)} (${escapeHtml(tx.local_invoice.paket_name)})</div>`
+              : '<div class="tt-subtext">Belum terhubung invoice lokal</div>');
 
           const timeHtml = tx.paid_at
             ? `<div class="fw-semibold tt-tabular">Bayar: ${escapeHtml(tx.paid_at)}</div><div class="tt-subtext tt-tabular">Buat: ${escapeHtml(tx.created_at || '-')}</div>`

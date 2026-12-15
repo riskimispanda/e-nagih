@@ -2,10 +2,13 @@
   $hasInvoice = $invoice !== null;
   $isPaid = $hasInvoice && ((int) ($invoice->status_id ?? $invoice->status?->id ?? 0) === 8);
   $tagihan = $hasInvoice ? (float) ($invoice->tagihan ?? 0) : 0;
+  $diskonPersen = $hasInvoice ? (float) ($invoice->diskon_persen ?? 0) : 0;
+  $diskonNominal = $hasInvoice ? (float) ($invoice->diskon_nominal ?? 0) : 0;
+  $diskonPersenLabel = rtrim(rtrim(number_format($diskonPersen, 2, '.', ''), '0'), '.');
   $tambahan = $hasInvoice ? (float) ($invoice->tambahan ?? 0) : 0;
   $tunggakan = $hasInvoice ? (float) ($invoice->tunggakan ?? 0) : 0;
   $saldo = $hasInvoice ? (float) ($invoice->saldo ?? 0) : 0;
-  $totalAmount = max($tagihan + $tambahan + $tunggakan - $saldo, 0);
+  $totalAmount = max($tagihan - $diskonNominal + $tambahan + $tunggakan - $saldo, 0);
   $formattedTotal = 'Rp ' . number_format($totalAmount, 0, ',', '.');
 
   $invoiceCode = $hasInvoice ? ($invoice->merchant_ref ?: ('INV-' . $invoice->id)) : '-';
@@ -1830,6 +1833,13 @@
                     </td>
                   </tr>
 
+                  @if ($diskonNominal > 0)
+                    <tr class="summary-row summary-row--credit">
+                      <td>Diskon Pelanggan ({{ $diskonPersenLabel }}%)</td>
+                      <td class="col-num tabular-nums">- Rp {{ number_format($diskonNominal, 0, ',', '.') }}</td>
+                    </tr>
+                  @endif
+
                   @if ($tambahan > 0)
                     <tr class="summary-row">
                       <td>Biaya Tambahan</td>
@@ -1932,6 +1942,27 @@
                     </button>
                   </div>
                 @else
+                  @if (isset($unpaidInvoices) && $unpaidInvoices->count() > 1)
+                    @php
+                      $combinedUnpaidTotal = (float) $unpaidInvoices->sum(fn ($uInv) => $uInv->net_tagihan);
+                    @endphp
+                    <div id="multi-invoice-bundle-banner" class="active-tx-card" style="background: #F8FAFC; border-color: #CBD5E1;" role="region" aria-label="Gabung semua tagihan belum bayar">
+                      <div class="active-tx-head">
+                        <h3 class="active-tx-title" style="color: #1E293B;">Terdapat {{ $unpaidInvoices->count() }} Tagihan Belum Bayar</h3>
+                        <span class="active-tx-badge tabular-nums">Rp {{ number_format($combinedUnpaidTotal, 0, ',', '.') }}</span>
+                      </div>
+                      <div class="active-tx-meta" style="color: #334155;">
+                        <div>Ingin membayar semua tagihan yang belum lunas sekaligus dalam 1 transaksi?</div>
+                      </div>
+                      <form method="POST" action="{{ route('payment.bundle.create-customer', $encryptedCustomerId) }}">
+                        @csrf
+                        <button type="submit" class="btn-action btn-action--neutral btn-action--full" id="btn-bayar-sekaligus">
+                          Bayar Sekaligus ({{ $unpaidInvoices->count() }} Tagihan)
+                        </button>
+                      </form>
+                    </div>
+                  @endif
+
                   @if (!empty($activeTransaction) && !empty($activeTransaction['checkout_url']) && str_starts_with($activeTransaction['checkout_url'], 'https://'))
                     <div id="active-tx-banner" class="active-tx-card" role="region" aria-label="Transaksi pembayaran aktif">
                       <div class="active-tx-head">

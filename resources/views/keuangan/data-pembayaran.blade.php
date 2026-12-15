@@ -2,1009 +2,1848 @@
 
 @section('title', 'Data Pembayaran')
 
+@push('head')
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+@endpush
+
 @section('page-style')
   <style>
-    .payment-type-badge {
-      padding: 0.25rem 0.5rem;
-      border-radius: 6px;
-      font-size: 0.75rem;
+    :root {
+      --dp-bg-card: #ffffff;
+      --dp-bg-subtle: #f8fafc;
+      --dp-border: #e2e8f0;
+      --dp-border-strong: #cbd5e1;
+      --dp-text-primary: #0f172a;
+      --dp-text-secondary: #334155;
+      --dp-text-muted: #475569;
+      --dp-accent: #4338ca;
+      --dp-accent-hover: #3730a3;
+      --dp-accent-soft: #eef2ff;
+      --dp-teal: #0f766e;
+      --dp-teal-hover: #115e59;
+      --dp-teal-soft: #f0fdfa;
+      --dp-teal-border: #99f6e4;
+      --dp-success-bg: #ecfdf5;
+      --dp-success-border: #a7f3d0;
+      --dp-success-text: #047857;
+      --dp-warn-bg: #fffbeb;
+      --dp-warn-border: #fde68a;
+      --dp-warn-text: #92400e;
+      --dp-danger-bg: #fff1f2;
+      --dp-danger-border: #fecdd3;
+      --dp-danger-text: #be123c;
+      --dp-info-bg: #eff6ff;
+      --dp-info-border: #bfdbfe;
+      --dp-info-text: #1d4ed8;
+      --dp-radius-lg: 16px;
+      --dp-radius-md: 12px;
+      --dp-radius-sm: 8px;
+      --dp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+
+    .dp-page {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      color: var(--dp-text-primary);
+    }
+
+    .dp-tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dp-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Header Card */
+    .dp-header-card {
+      background: var(--dp-bg-card);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      padding: 1.25rem 1.5rem;
+      box-shadow: var(--dp-shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .dp-header-main {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.9rem;
+      min-width: 0;
+    }
+
+    .dp-header-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--dp-radius-md);
+      background: var(--dp-accent-soft);
+      color: var(--dp-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      flex-shrink: 0;
+    }
+
+    .dp-breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+      list-style: none;
+      margin: 0 0 0.25rem;
+      padding: 0;
+      font-size: 0.74rem;
+      color: var(--dp-text-muted);
+    }
+
+    .dp-breadcrumb a {
+      color: var(--dp-text-muted);
+      text-decoration: none;
       font-weight: 500;
+    }
+
+    .dp-breadcrumb a:hover {
+      color: var(--dp-accent);
+    }
+
+    .dp-breadcrumb-sep {
+      color: #64748b;
+    }
+
+    .dp-page-title {
+      font-size: 1.3rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--dp-text-primary);
+      margin: 0;
+      line-height: 1.25;
+    }
+
+    .dp-page-subtitle {
+      font-size: 0.84rem;
+      color: var(--dp-text-muted);
+      margin: 0.25rem 0 0;
+      line-height: 1.45;
+    }
+
+    .dp-header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+    }
+
+    /* Unified Button System */
+    .dp-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      min-height: 36px;
+      padding: 0.45rem 0.9rem;
+      border-radius: 10px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      line-height: 1.2;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .dp-btn:focus-visible {
+      outline: 3px solid var(--dp-accent);
+      outline-offset: 2px;
+    }
+
+    .dp-btn:disabled,
+    .dp-btn[aria-disabled="true"] {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .dp-btn--primary {
+      background: var(--dp-accent);
+      border-color: var(--dp-accent);
+      color: #ffffff;
+    }
+
+    .dp-btn--primary:hover:not(:disabled) {
+      background: var(--dp-accent-hover);
+      border-color: var(--dp-accent-hover);
+      color: #ffffff;
+    }
+
+    .dp-btn--danger {
+      background: var(--dp-danger-text);
+      border-color: var(--dp-danger-text);
+      color: #ffffff;
+    }
+
+    .dp-btn--danger:hover:not(:disabled) {
+      background: #9f1239;
+      border-color: #9f1239;
+      color: #ffffff;
+    }
+
+    .dp-btn--secondary {
+      background: #ffffff;
+      border-color: var(--dp-border-strong);
+      color: var(--dp-text-secondary);
+    }
+
+    .dp-btn--secondary:hover:not(:disabled) {
+      background: var(--dp-bg-subtle);
+      color: var(--dp-text-primary);
+    }
+
+    .dp-btn--sm {
+      min-height: 32px;
+      padding: 0.35rem 0.7rem;
+      font-size: 0.76rem;
+      border-radius: 8px;
+    }
+
+    /* 4 Symmetrical KPI Cards */
+    .dp-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    @media (max-width: 1199.98px) {
+      .dp-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 479.98px) {
+      .dp-kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-kpi-card {
+      background: var(--dp-bg-card);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      padding: 1.05rem 1.2rem;
+      box-shadow: var(--dp-shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.65rem;
+      min-height: 122px;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    a.dp-kpi-card:hover {
+      border-color: #a5b4fc;
+      box-shadow: 0 4px 12px rgba(67, 56, 202, 0.08);
+      color: inherit;
+    }
+
+    a.dp-kpi-card:focus-visible {
+      outline: 3px solid var(--dp-accent);
+      outline-offset: 2px;
+    }
+
+    .dp-kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .dp-kpi-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--dp-text-muted);
+    }
+
+    .dp-kpi-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+
+    .dp-kpi-icon--emerald {
+      background: var(--dp-success-bg);
+      color: var(--dp-success-text);
+    }
+
+    .dp-kpi-icon--indigo {
+      background: var(--dp-accent-soft);
+      color: var(--dp-accent);
+    }
+
+    .dp-kpi-icon--amber {
+      background: var(--dp-warn-bg);
+      color: var(--dp-warn-text);
+    }
+
+    .dp-kpi-icon--rose {
+      background: var(--dp-danger-bg);
+      color: var(--dp-danger-text);
+    }
+
+    .dp-kpi-icon--teal {
+      background: var(--dp-teal-soft);
+      color: var(--dp-teal);
+    }
+
+    .dp-kpi-value {
+      font-size: 1.38rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--dp-text-primary);
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    .dp-kpi-meta {
+      font-size: 0.75rem;
+      color: var(--dp-text-muted);
+      line-height: 1.35;
+      margin-top: 0.2rem;
       display: inline-flex;
       align-items: center;
       gap: 0.25rem;
-      width: fit-content;
     }
 
-    .payment-info-card {
-      background: #f8f9fa;
-      border-radius: 8px;
-      padding: 0.5rem;
-      border: 1px solid #e9ecef;
-    }
-
-    .payment-type-label {
-      padding: 0.2rem 0.5rem;
-      border-radius: 4px;
-      font-size: 0.7rem;
+    .dp-kpi-meta--link {
+      color: var(--dp-accent);
       font-weight: 600;
-      display: inline-block;
-      text-align: center;
     }
 
-    .payment-type-icon {
-      font-size: 1rem;
-    }
-
-    .badge-sm {
-      padding: 0.2rem 0.5rem;
-      font-size: 0.7rem;
-    }
-
-    .bg-outline-success {
-      background-color: rgba(25, 135, 84, 0.1);
-      color: #198754;
-      border: 1px solid #198754;
-    }
-
-    .bg-outline-warning {
-      background-color: rgba(255, 193, 7, 0.1);
-      color: #ffc107;
-      border: 1px solid #ffc107;
-    }
-
-    .payment-display-compact {
-      font-size: 0.875rem;
-    }
-
-    .payment-card {
-      background: #fff;
-      border-radius: 12px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-      border: 1px solid #e9ecef;
-      transition: all 0.3s ease;
-    }
-
-    .payment-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-    }
-
-    .stat-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 10px;
+    /* Method Summary Section (3 Cards) */
+    .dp-method-card {
+      background: var(--dp-bg-card);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      padding: 1.15rem 1.35rem;
+      box-shadow: var(--dp-shadow-sm);
       display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .dp-section-head {
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      justify-content: center;
-      font-size: 1.25rem;
+      justify-content: space-between;
+      gap: 0.5rem;
     }
 
-    .search-card {
-      background: #fff;
-      border-radius: 12px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-      border: 1px solid #e9ecef;
+    .dp-section-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--dp-text-primary);
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
     }
 
-    .table-card {
-      background: #fff;
-      border-radius: 12px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-      border: 1px solid #e9ecef;
+    .dp-method-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    @media (max-width: 991.98px) {
+      .dp-method-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-method-item {
+      background: var(--dp-bg-subtle);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-md);
+      padding: 0.95rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+
+    /* Main Unified Surface Card */
+    .dp-surface-card {
+      background: var(--dp-bg-card);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      box-shadow: var(--dp-shadow-sm);
       overflow: hidden;
+      container-type: inline-size;
     }
 
-    .search-input {
-      border-radius: 8px;
-      border: 1px solid #d0d7de;
-      padding: 0.75rem 1rem 0.75rem 2.5rem;
-      font-size: 0.875rem;
-      transition: all 0.2s ease;
+    /* Filter Section */
+    .dp-filter-section {
+      padding: 1.2rem 1.35rem 1.05rem;
+      border-bottom: 1px solid var(--dp-border);
+      background: var(--dp-bg-card);
     }
 
-    .search-input:focus {
-      border-color: #0d6efd;
-      box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+    .dp-filter-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 0.75rem;
+      align-items: end;
+    }
+
+    .dp-col-search {
+      grid-column: span 4;
+    }
+
+    .dp-col-agen {
+      grid-column: span 3;
+    }
+
+    .dp-col-metode {
+      grid-column: span 2;
+    }
+
+    .dp-col-bulan {
+      grid-column: span 2;
+    }
+
+    .dp-col-reset {
+      grid-column: span 1;
+    }
+
+    @media (max-width: 1199.98px) {
+      .dp-col-search {
+        grid-column: span 12;
+      }
+
+      .dp-col-agen,
+      .dp-col-metode {
+        grid-column: span 4;
+      }
+
+      .dp-col-bulan {
+        grid-column: span 3;
+      }
+
+      .dp-col-reset {
+        grid-column: span 1;
+      }
+    }
+
+    @media (max-width: 767.98px) {
+      .dp-col-agen,
+      .dp-col-metode,
+      .dp-col-bulan,
+      .dp-col-reset {
+        grid-column: span 12;
+      }
+    }
+
+    .dp-field label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--dp-text-secondary);
+      margin-bottom: 0.35rem;
+    }
+
+    .dp-input,
+    .dp-select,
+    .dp-textarea {
+      width: 100%;
+      min-height: 38px;
+      padding: 0.45rem 0.75rem;
+      border: 1px solid var(--dp-border-strong);
+      border-radius: 9px;
+      background: #ffffff;
+      color: var(--dp-text-primary);
+      font-size: 0.8125rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .dp-input:focus,
+    .dp-select:focus,
+    .dp-textarea:focus {
+      border-color: var(--dp-accent);
+      box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.16);
       outline: none;
     }
 
-    .btn-modern {
-      border-radius: 8px;
-      font-weight: 500;
-      padding: 0.75rem 1.5rem;
-      font-size: 0.875rem;
-      transition: all 0.2s ease;
-      border: none;
+    .dp-input--readonly {
+      background: var(--dp-bg-subtle);
+      color: var(--dp-text-secondary);
     }
 
-    .btn-modern:hover {
-      transform: translateY(-1px);
+    .dp-search-wrap {
+      position: relative;
     }
 
-    .status-badge {
-      padding: 0.375rem 0.75rem;
-      border-radius: 8px;
-      font-size: 0.70rem;
-      font-weight: 800;
+    .dp-search-icon {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0.75rem;
       display: inline-flex;
       align-items: center;
-      gap: 0.25rem;
-      text-transform: uppercase;
+      color: var(--dp-text-muted);
+      pointer-events: none;
+      font-size: 1rem;
     }
 
-    .action-btn {
-      padding: 0.375rem 0.75rem;
-      border-radius: 6px;
-      font-size: 0.75rem;
+    .dp-input--with-icon {
+      padding-inline-start: 2.25rem;
+    }
+
+    .ts-wrapper.single .ts-control {
+      min-height: 38px;
+      border-radius: 9px;
+      border-color: var(--dp-border-strong);
+      padding: 0.42rem 0.75rem;
+      font-size: 0.8125rem;
+      box-shadow: none;
+    }
+
+    /* Table Header & Toolbar */
+    .dp-table-header {
+      padding: 1.05rem 1.35rem;
+      border-bottom: 1px solid var(--dp-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: var(--dp-bg-card);
+    }
+
+    .dp-table-title-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .dp-table-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--dp-text-primary);
+      margin: 0;
+    }
+
+    .dp-toolbar {
+      padding: 0.85rem 1.35rem;
+      border-bottom: 1px solid var(--dp-border);
+      background: var(--dp-bg-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .dp-toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .dp-entries-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.78rem;
+      color: var(--dp-text-muted);
       font-weight: 500;
-      border: none;
-      transition: all 0.2s ease;
     }
 
-    .action-btn:hover {
-      transform: translateY(-1px);
+    .dp-entries-select {
+      min-height: 32px;
+      padding: 0.25rem 1.75rem 0.25rem 0.6rem;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border-strong);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--dp-text-primary);
+      background-color: #ffffff;
     }
 
-    .loading-overlay {
-      position: fixed;
-      top: 0;
-      left: 0;
+    /* Table Layout */
+    .dp-table-wrap {
       width: 100%;
-      height: 100%;
-      background: rgba(0, 0, 0, 0.5);
+      overflow-x: auto;
+    }
+
+    .dp-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0;
+    }
+
+    .dp-table thead th {
+      background: var(--dp-bg-subtle);
+      color: var(--dp-text-muted);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.045em;
+      padding: 0.82rem 0.9rem;
+      border-bottom: 1px solid var(--dp-border);
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    .dp-table thead th.dp-align-end,
+    .dp-table tbody td.dp-cell-end {
+      text-align: right;
+    }
+
+    .dp-table thead th.dp-align-center,
+    .dp-table tbody td.dp-cell-center {
+      text-align: center;
+    }
+
+    .dp-table tbody tr.dp-main-row {
+      background: #ffffff;
+      transition: background-color 0.14s ease;
+    }
+
+    .dp-table tbody tr.dp-main-row:hover {
+      background: #f8fafc;
+    }
+
+    .dp-table tbody tr.dp-main-row.dp-row-trashed {
+      background: #fff5f6;
+    }
+
+    .dp-table tbody tr.dp-main-row > th,
+    .dp-table tbody tr.dp-main-row > td {
+      padding: 0.85rem 0.9rem;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+      font-size: 0.8125rem;
+      color: var(--dp-text-secondary);
+      font-weight: 400;
+    }
+
+    .dp-cust-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      min-width: 190px;
+    }
+
+    .dp-expand-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border);
+      background: #ffffff;
+      color: var(--dp-text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      padding: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .dp-expand-btn:hover {
+      background: var(--dp-accent-soft);
+      border-color: #c7d2fe;
+      color: var(--dp-accent);
+    }
+
+    .dp-expand-btn:focus-visible {
+      outline: 3px solid var(--dp-accent);
+      outline-offset: 1px;
+    }
+
+    .dp-expand-icon {
+      font-size: 1.05rem;
+      transition: transform 0.18s ease;
+    }
+
+    .dp-expand-btn[aria-expanded="true"] {
+      background: var(--dp-accent-soft);
+      border-color: #c7d2fe;
+      color: var(--dp-accent);
+    }
+
+    .dp-expand-btn[aria-expanded="true"] .dp-expand-icon {
+      transform: rotate(90deg);
+    }
+
+    .dp-cust-name {
+      font-weight: 700;
+      color: var(--dp-text-primary);
+      font-size: 0.84rem;
+      line-height: 1.3;
+    }
+
+    .dp-subtext {
+      font-size: 0.74rem;
+      color: var(--dp-text-muted);
+      margin-top: 0.14rem;
+      line-height: 1.35;
+    }
+
+    .dp-amount-val {
+      font-size: 0.875rem;
+      font-weight: 800;
+      color: var(--dp-text-primary);
+      white-space: nowrap;
+    }
+
+    /* Badges */
+    .dp-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.24rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .dp-badge--success {
+      background: var(--dp-success-bg);
+      border-color: var(--dp-success-border);
+      color: var(--dp-success-text);
+    }
+
+    .dp-badge--warn {
+      background: var(--dp-warn-bg);
+      border-color: var(--dp-warn-border);
+      color: var(--dp-warn-text);
+    }
+
+    .dp-badge--danger {
+      background: var(--dp-danger-bg);
+      border-color: var(--dp-danger-border);
+      color: var(--dp-danger-text);
+    }
+
+    .dp-badge--info {
+      background: var(--dp-info-bg);
+      border-color: var(--dp-info-border);
+      color: var(--dp-info-text);
+    }
+
+    .dp-badge--neutral {
+      background: #f1f5f9;
+      border-color: var(--dp-border);
+      color: var(--dp-text-secondary);
+    }
+
+    .dp-paket-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.6rem;
+      border-radius: 8px;
+      background: var(--dp-accent-soft);
+      border: 1px solid #c7d2fe;
+      color: var(--dp-accent);
+      font-size: 0.74rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .dp-method-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.22rem 0.55rem;
+      border-radius: 8px;
+      background: var(--dp-info-bg);
+      border: 1px solid var(--dp-info-border);
+      color: var(--dp-info-text);
+      font-size: 0.74rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* Action Icon Buttons */
+    .dp-action-group {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+    }
+
+    .dp-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 1rem;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .dp-icon-btn:focus-visible {
+      outline: 3px solid var(--dp-accent);
+      outline-offset: 1px;
+    }
+
+    .dp-icon-btn.disabled,
+    .dp-icon-btn:disabled {
+      opacity: 0.42;
+      pointer-events: none;
+      cursor: not-allowed;
+    }
+
+    .dp-icon-btn--edit {
+      background: var(--dp-warn-bg);
+      border-color: var(--dp-warn-border);
+      color: var(--dp-warn-text);
+    }
+
+    .dp-icon-btn--edit:hover:not(:disabled) {
+      background: #fef3c7;
+      color: #78350f;
+    }
+
+    .dp-icon-btn--wa {
+      background: var(--dp-accent-soft);
+      border-color: #c7d2fe;
+      color: var(--dp-accent);
+    }
+
+    .dp-icon-btn--wa:hover:not(:disabled) {
+      background: #e0e7ff;
+      color: var(--dp-accent-hover);
+    }
+
+    .dp-icon-btn--delete {
+      background: var(--dp-danger-bg);
+      border-color: var(--dp-danger-border);
+      color: var(--dp-danger-text);
+    }
+
+    .dp-icon-btn--delete:hover:not(:disabled) {
+      background: #ffe4e6;
+      color: #9f1239;
+    }
+
+    /* Collapsible Detail Row */
+    .dp-table tbody tr.dp-detail-row[hidden] {
+      display: none !important;
+    }
+
+    .dp-table tbody td.dp-detail-cell {
+      padding: 0;
+      background: var(--dp-bg-subtle);
+      border-bottom: 1px solid var(--dp-border);
+    }
+
+    .dp-detail-panel {
+      padding: 1rem 1.25rem;
+      border-top: 1px solid var(--dp-border);
+    }
+
+    .dp-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    @media (max-width: 991.98px) {
+      .dp-detail-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-detail-card {
+      background: #ffffff;
+      border: 1px solid var(--dp-border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .dp-detail-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--dp-text-secondary);
+    }
+
+    .dp-kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem 0.75rem;
+    }
+
+    @media (max-width: 575.98px) {
+      .dp-kv-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-kv-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      min-width: 0;
+    }
+
+    .dp-kv-item--full {
+      grid-column: 1 / -1;
+    }
+
+    .dp-kv-label {
+      font-size: 0.69rem;
+      font-weight: 700;
+      color: var(--dp-text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .dp-kv-value {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--dp-text-primary);
+      word-break: break-word;
+    }
+
+    /* Empty & Loading States */
+    .dp-empty-box {
+      padding: 2.5rem 1.25rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .dp-empty-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--dp-accent-soft);
+      color: var(--dp-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .dp-loading-wrap {
+      padding: 1.25rem 1.35rem;
+    }
+
+    .dp-skeleton-row {
+      display: grid;
+      grid-template-columns: 2.2fr 1.1fr 1.1fr 1.2fr 1.2fr 1fr 1fr;
+      gap: 0.75rem;
+      padding: 0.7rem 0;
+      border-bottom: 1px solid #f1f5f9;
+      align-items: center;
+    }
+
+    .dp-skeleton-bar {
+      height: 14px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: dpShimmer 1.4s infinite linear;
+    }
+
+    @keyframes dpShimmer {
+      0% {
+        background-position: 200% 0;
+      }
+
+      100% {
+        background-position: -200% 0;
+      }
+    }
+
+    /* Pagination Bar */
+    .dp-pagination-bar {
+      padding: 0.9rem 1.35rem;
+      border-top: 1px solid var(--dp-border);
+      background: var(--dp-bg-card);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.78rem;
+      color: var(--dp-text-muted);
+    }
+
+    .dp-page-list {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.28rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .dp-page-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      height: 32px;
+      padding: 0 0.55rem;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border);
+      background: #ffffff;
+      color: var(--dp-text-secondary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .dp-page-btn:hover:not(.is-disabled):not(.is-active) {
+      background: var(--dp-accent-soft);
+      border-color: #c7d2fe;
+      color: var(--dp-accent);
+    }
+
+    .dp-page-btn.is-active {
+      background: var(--dp-accent);
+      border-color: var(--dp-accent);
+      color: #ffffff;
+      cursor: default;
+    }
+
+    .dp-page-btn.is-disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Modals matching data-pendapatan design system */
+    .dp-modal-dialog {
+      max-width: 560px;
+    }
+
+    .dp-modal-content {
+      border: 1px solid var(--dp-border);
+      border-radius: 16px;
+      box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.24);
+      overflow: hidden;
+    }
+
+    .dp-modal-header {
+      padding: 1.1rem 1.35rem;
+      border-bottom: 1px solid var(--dp-border);
+      background: #ffffff;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .dp-modal-title-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+
+    .dp-modal-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--dp-accent-soft);
+      color: var(--dp-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+
+    .dp-modal-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--dp-text-primary);
+      line-height: 1.3;
+    }
+
+    .dp-modal-subtitle {
+      margin: 0.15rem 0 0;
+      font-size: 0.78rem;
+      color: var(--dp-text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .dp-modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border);
+      background: #ffffff;
+      color: var(--dp-text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+    }
+
+    .dp-modal-close:hover {
+      background: var(--dp-bg-subtle);
+      color: var(--dp-text-primary);
+    }
+
+    .dp-modal-body {
+      padding: 1.15rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.95rem;
+    }
+
+    .dp-modal-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.8rem;
+    }
+
+    @media (max-width: 575.98px) {
+      .dp-modal-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-modal-label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--dp-text-secondary);
+      margin-bottom: 0.35rem;
+    }
+
+    .dp-modal-hint {
+      font-size: 0.73rem;
+      color: var(--dp-text-muted);
+      margin-top: 0.3rem;
+    }
+
+    .dp-modal-footer {
+      padding: 0.95rem 1.35rem;
+      border-top: 1px solid var(--dp-border);
+      background: var(--dp-bg-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.55rem;
+    }
+
+    /* SweetAlert Confirmation Modal System */
+    .swal2-container {
+      z-index: 99999;
+    }
+
+    .dp-swal-popup {
+      width: min(500px, calc(100vw - 24px)) !important;
+      padding: 0 !important;
+      border: 1px solid var(--dp-border) !important;
+      border-radius: 16px !important;
+      background: #ffffff !important;
+      box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.26) !important;
+      font-family: inherit !important;
+      overflow: hidden !important;
+    }
+
+    .dp-swal-html {
+      margin: 0 !important;
+      padding: 0 !important;
+      text-align: left !important;
+      color: var(--dp-text-primary) !important;
+    }
+
+    .dp-swal-actions {
+      margin: 0 !important;
+      padding: 0.9rem 1.35rem !important;
+      background: var(--dp-bg-subtle) !important;
+      border-top: 1px solid var(--dp-border) !important;
+      justify-content: flex-end !important;
+      gap: 0.55rem !important;
+      width: 100%;
+    }
+
+    .dp-swal-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.8rem;
+      padding: 1.15rem 1.35rem 0.95rem;
+      border-bottom: 1px solid var(--dp-border);
+      background: #ffffff;
+    }
+
+    .dp-swal-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      flex-shrink: 0;
+    }
+
+    .dp-swal-icon--danger {
+      background: var(--dp-danger-bg);
+      border: 1px solid var(--dp-danger-border);
+      color: var(--dp-danger-text);
+    }
+
+    .dp-swal-icon--warn {
+      background: var(--dp-warn-bg);
+      border: 1px solid var(--dp-warn-border);
+      color: var(--dp-warn-text);
+    }
+
+    .dp-swal-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--dp-text-primary);
+      margin: 0;
+      line-height: 1.3;
+    }
+
+    .dp-swal-sub {
+      font-size: 0.78rem;
+      color: var(--dp-text-muted);
+      margin: 0.2rem 0 0;
+      line-height: 1.45;
+    }
+
+    .dp-swal-body {
+      padding: 1.1rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    .dp-confirm-ledger {
+      margin: 0;
+      padding: 0.8rem 0.95rem;
+      border-radius: 10px;
+      background: var(--dp-bg-subtle);
+      border: 1px solid var(--dp-border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .dp-confirm-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.85rem;
+      font-size: 0.8125rem;
+      line-height: 1.4;
+    }
+
+    .dp-confirm-row dt {
+      font-weight: 500;
+      color: var(--dp-text-muted);
+      margin: 0;
+      flex-shrink: 0;
+    }
+
+    .dp-confirm-row dd {
+      font-weight: 600;
+      color: var(--dp-text-primary);
+      margin: 0;
+      text-align: right;
+      word-break: break-word;
+    }
+
+    .dp-warn-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.75rem 0.9rem;
+      border-radius: 10px;
+      background: var(--dp-danger-bg);
+      border: 1px solid var(--dp-danger-border);
+      color: var(--dp-danger-text);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    /* Toast & Subtle Loading Overlay */
+    .dp-toast-container {
+      position: fixed;
+      inset-block-start: 1.25rem;
+      inset-inline-end: 1.25rem;
+      z-index: 1090;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-width: min(380px, calc(100vw - 2rem));
+      pointer-events: none;
+    }
+
+    .dp-toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      padding: 0.8rem 1rem;
+      border-radius: var(--dp-radius-md);
+      background: #ffffff;
+      border: 1px solid var(--dp-border);
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--dp-text-primary);
+    }
+
+    .dp-toast--success {
+      border-inline-start: 4px solid var(--dp-success-text);
+    }
+
+    .dp-toast--error {
+      border-inline-start: 4px solid var(--dp-danger-text);
+    }
+
+    .dp-toast--info {
+      border-inline-start: 4px solid var(--dp-accent);
+    }
+
+    .dp-loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.35);
       display: flex;
       align-items: center;
       justify-content: center;
       z-index: 9999;
     }
 
-    .loading-content {
-      background: white;
-      padding: 2rem;
-      border-radius: 12px;
+    .dp-loading-box {
+      background: #ffffff;
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-md);
+      padding: 1.15rem 1.5rem;
       display: flex;
       align-items: center;
-      gap: 1rem;
+      gap: 0.8rem;
+      font-weight: 600;
+      color: var(--dp-text-primary);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
     }
 
-    .spinner {
-      width: 24px;
-      height: 24px;
-      border: 2px solid #f3f3f3;
-      border-top: 2px solid #0d6efd;
-      border-radius: 50%;
-      animation: spin 1s linear infinite;
-    }
-
-    @keyframes spin {
-      0% {
-        transform: rotate(0deg);
+    @media (prefers-reduced-motion: reduce) {
+      .dp-skeleton-bar,
+      .dp-expand-icon {
+        animation: none;
+        transition: none;
       }
-
-      100% {
-        transform: rotate(360deg);
-      }
-    }
-
-    .table-responsive {
-      border-radius: 0;
-    }
-
-    .table th {
-      background-color: #f8f9fa;
-      border-bottom: 2px solid #dee2e6;
-      font-weight: 600;
-      font-size: 0.75rem;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #6c757d;
-      padding: 1rem 1.5rem;
-    }
-
-    .table td {
-      padding: 1rem 1.5rem;
-      vertical-align: middle;
-      border-bottom: 1px solid #f1f3f4;
-    }
-
-    .table tbody tr:hover {
-      background-color: #f8f9fa;
-    }
-
-    .payment-method-badge {
-      padding: 0.375rem 0.75rem;
-      border-radius: 8px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-    }
-
-    .breadcrumb {
-      background: transparent;
-      padding: 0;
-      margin-bottom: 1.5rem;
-    }
-
-    .breadcrumb-item {
-      font-size: 0.875rem;
-    }
-
-    .breadcrumb-item+.breadcrumb-item::before {
-      content: ">";
-      color: #6c757d;
-    }
-
-    .breadcrumb-item.active {
-      color: #6c757d;
-    }
-
-    /* Payment Method Cards Specific Styles */
-    .payment-method-section {
-      background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-      border-radius: 12px;
-      padding: 1.5rem;
-      margin-bottom: 1.5rem;
-    }
-
-    .payment-method-section h6 {
-      color: #495057;
-      font-weight: 600;
-      margin-bottom: 1rem;
-    }
-
-    .payment-card.method-card {
-      position: relative;
-      overflow: hidden;
-    }
-
-    .payment-card.method-card::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 4px;
-      height: 100%;
-      background: linear-gradient(180deg, var(--card-color, #6c757d) 0%, transparent 100%);
-    }
-
-    .payment-card.method-card.cash-card {
-      --card-color: #28a745;
-    }
-
-    .payment-card.method-card.transfer-card {
-      --card-color: #007bff;
-    }
-
-    .payment-card.method-card.ewallet-card {
-      --card-color: #ffc107;
-    }
-
-    .method-badge {
-      font-size: 0.7rem;
-      padding: 0.25rem 0.5rem;
-      border-radius: 6px;
-      font-weight: 500;
-    }
-
-    .stat-number {
-      font-size: 1.45rem;
-      font-weight: 700;
-      line-height: 1.2;
-    }
-
-    .stat-label {
-      font-size: 0.8rem;
-      color: #6c757d;
-      font-weight: 500;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    .stat-sublabel {
-      font-size: 0.75rem;
-      color: #8898aa;
-      margin-top: 0.25rem;
-    }
-
-    /* Responsive adjustments for payment method cards */
-    @media (max-width: 768px) {
-      .payment-method-section {
-        padding: 1rem;
-      }
-
-      .stat-number {
-        font-size: 1.5rem;
-      }
-    }
-
-    /* Custom SweetAlert Styles */
-    :root {
-      --swal-delete-bg: #fff5f5;
-      --swal-delete-border: #fed7d7;
-      --swal-delete-icon-color: #f56565;
-    }
-
-    .swal2-container {
-      z-index: 99999;
-    }
-
-    .swal2-popup {
-      border-radius: 16px;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-      border: none;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    }
-
-    .swal2-title {
-      font-size: 1.5rem;
-      font-weight: 700;
-      color: #1a202c;
-      margin-bottom: 1rem;
-    }
-
-    .swal2-html-container {
-      font-size: 0.95rem;
-      color: #4a5568;
-      line-height: 1.6;
-    }
-
-    /* Delete Confirmation Styles */
-    .swal-delete-confirmation .swal2-popup {
-      background: linear-gradient(135deg, #fff5f5 0%, #fffaf0 100%);
-      border-left: 6px solid #f56565;
-    }
-
-    .swal-delete-confirmation .swal2-icon {
-      border-color: #fc8181;
-      background-color: #fed7d7;
-    }
-
-    .swal-delete-confirmation .swal2-icon.swal2-warning [class*='swal2-icon-content'] {
-      color: #f56565;
-      font-size: 3.5rem;
-    }
-
-    .swal-delete-confirmation .swal2-title {
-      color: #c53030;
-      font-size: 1.5rem;
-    }
-
-    /* Detail Box Styles */
-    .delete-detail-box {
-      background: white;
-      border-radius: 12px;
-      padding: 1.5rem;
-      margin: 1.5rem 0;
-      border: 2px solid #e2e8f0;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    }
-
-    .delete-detail-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 1rem;
-      padding: 0.75rem 0;
-      border-bottom: 1px solid #f7fafc;
-    }
-
-    .delete-detail-item:last-child {
-      border-bottom: none;
-    }
-
-    .delete-detail-label {
-      font-weight: 600;
-      color: #2d3748;
-      min-width: 100px;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .delete-detail-label i {
-      font-size: 1.1rem;
-      color: #4299e1;
-    }
-
-    .delete-detail-value {
-      color: #4a5568;
-      word-break: break-word;
-      flex: 1;
-      font-weight: 500;
-    }
-
-    .delete-detail-value.amount {
-      color: #d69e2e;
-      font-size: 1.1rem;
-      font-weight: 700;
-    }
-
-    .delete-detail-value.method {
-      background: #edf2f7;
-      padding: 0.5rem 0.75rem;
-      border-radius: 6px;
-      display: inline-block;
-      font-size: 0.85rem;
-      color: #2c5282;
-    }
-
-    /* Button Styles */
-    .swal2-actions {
-      gap: 0.75rem;
-      padding-top: 1.5rem;
-    }
-
-    .swal2-confirm {
-      background: linear-gradient(135deg, #f56565 0%, #e53e3e 100%);
-      border: none;
-      border-radius: 8px;
-      padding: 0.75rem 2rem;
-      font-weight: 600;
-      font-size: 0.95rem;
-      box-shadow: 0 4px 12px rgba(245, 101, 101, 0.3);
-      transition: all 0.3s ease;
-    }
-
-    .swal2-confirm:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(245, 101, 101, 0.4);
-      background: linear-gradient(135deg, #e53e3e 0%, #c53030 100%);
-    }
-
-    .swal2-confirm:active {
-      transform: translateY(0);
-    }
-
-    .swal2-cancel {
-      background: #cbd5e0;
-      border: none;
-      border-radius: 8px;
-      padding: 0.75rem 2rem;
-      font-weight: 600;
-      font-size: 0.95rem;
-      color: #2d3748;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-      transition: all 0.3s ease;
-    }
-
-    .swal2-cancel:hover {
-      background: #a0aec0;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    }
-
-    .swal2-cancel:active {
-      transform: translateY(0);
-    }
-
-    /* Warning Message */
-    .delete-warning-message {
-      background: #fef5e7;
-      border-left: 4px solid #f39c12;
-      padding: 1rem;
-      border-radius: 8px;
-      margin-bottom: 1rem;
-      color: #7d6608;
-      font-size: 0.9rem;
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .delete-warning-message i {
-      font-size: 1.3rem;
-      color: #f39c12;
-      flex-shrink: 0;
     }
   </style>
 @endsection
 
 @section('content')
-  <!-- Breadcrumb -->
-  <nav aria-label="breadcrumb" class="mb-4">
-    <ol class="breadcrumb">
-      <li class="breadcrumb-item">
-        <a href="{{ route('dashboard') }}" class="text-decoration-none">
-          <i class="bx bx-home-alt me-1"></i>Dashboard
-        </a>
-      </li>
-      <li class="breadcrumb-item">
-        <a href="/corp/pendapatan" class="text-decoration-none">Langganan</a>
-      </li>
-      <li class="breadcrumb-item">
-        <a href="/data/pendapatan" class="text-decoration-none">Personal</a>
-      </li>
-      <li class="breadcrumb-item active" aria-current="page">Data Pembayaran</li>
-    </ol>
-  </nav>
+  @php
+    $monthNames = [
+      1 => 'Januari',
+      2 => 'Februari',
+      3 => 'Maret',
+      4 => 'April',
+      5 => 'Mei',
+      6 => 'Juni',
+      7 => 'Juli',
+      8 => 'Agustus',
+      9 => 'September',
+      10 => 'Oktober',
+      11 => 'November',
+      12 => 'Desember',
+    ];
+    $activeMonthText = (isset($month) && $month)
+      ? ('Bulan ' . ($monthNames[(int) $month] ?? $month))
+      : 'Semua Bulan';
+  @endphp
 
-  <!-- Header Section -->
-  <div class="row mb-4">
-    <div class="col-12">
-      <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+  <div class="dp-page">
+    <!-- Page Header Card -->
+    <header class="dp-header-card">
+      <div class="dp-header-main">
+        <div class="dp-header-icon" aria-hidden="true">
+          <i class="bx bx-wallet-alt"></i>
+        </div>
         <div>
-          <h4 class="fw-bold text-dark mb-2">Data Pembayaran</h4>
-          <p class="text-muted mb-0">Kelola dan pantau data pembayaran customer</p>
-        </div>
-        <div class="d-flex gap-2">
-          <button onclick="refreshData()" class="btn btn-outline-danger btn-sm">
-            <i class="bx bx-refresh me-2"></i>
-            Refresh
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Statistics Cards -->
-  <div class="row g-4 mb-4">
-    <!-- Today's Payments -->
-    <div class="col-12 col-sm-6 col-lg-3">
-      <div class="payment-card p-4">
-        <div class="d-flex justify-content-between align-items-center">
-          <div>
-            <p class="text-muted small mb-1 fw-medium">Pembayaran Hari Ini</p>
-            <h5 class="fw-bold text-dark mb-0">Rp {{ number_format($todayPayments ?? 0, 0, ',', '.') }}</h5>
-          </div>
-          <div class="stat-icon bg-danger bg-opacity-10 text-danger">
-            <i class="bx bx-calendar-check"></i>
-          </div>
-        </div>
-        <div class="d-flex justify-content-between align-items-center mt-3">
-          <small class="fw-medium text-muted">Jumlah Pelanggan: {{$paymentNow}}</small>
-          <a href="/pembayaran/daily" data-bs-toggle="tooltip" data-bs-placement="top"
-            title="Lihat detail pembayaran hari ini">
-            <div class="stat-icon bg-warning bg-opacity-10 text-warning">
-              <i class='bx bx-show'></i>
-            </div>
-          </a>
+          <nav aria-label="Breadcrumb">
+            <ol class="dp-breadcrumb">
+              <li><a href="{{ route('dashboard') }}">Dashboard</a></li>
+              <li class="dp-breadcrumb-sep" aria-hidden="true">/</li>
+              <li><a href="/corp/pendapatan">Langganan</a></li>
+              <li class="dp-breadcrumb-sep" aria-hidden="true">/</li>
+              <li><a href="/data/pendapatan">Personal</a></li>
+              <li class="dp-breadcrumb-sep" aria-hidden="true">/</li>
+              <li aria-current="page">Data Pembayaran</li>
+            </ol>
+          </nav>
+          <h1 class="dp-page-title">Data Pembayaran</h1>
+          <p class="dp-page-subtitle">
+            Kelola dan pantau riwayat pembayaran pelanggan, metode transaksi, serta pengajuan koreksi pembayaran.
+          </p>
         </div>
       </div>
-    </div>
 
-    <!-- Monthly Payments -->
-    <div class="col-12 col-sm-6 col-lg-3">
-      <div class="payment-card p-4">
-        <div class="d-flex justify-content-between align-items-center mb-5">
-          <div>
-            <p class="text-muted small mb-1 fw-medium">Pembayaran Bulan Ini</p>
-            <h5 class="fw-bold text-dark mb-0">Rp {{ number_format($monthlyPayments ?? 0, 0, ',', '.') }}</h5>
-          </div>
-          <div class="stat-icon bg-warning bg-opacity-10 text-warning">
-            <i class="bx bx-calendar"></i>
-          </div>
-        </div>
-        <div class="d-flex justify-content-between align-items-center mt-3">
-          <small class="fw-medium text-muted">Jumlah Pelanggan: {{$totalCustomer}}</small>
-          <a href="#" data-bs-toggle="tooltip" data-bs-placement="top" title="Lihat detail pembayaran bulan ini">
-            <div class="stat-icon bg-warning bg-opacity-10 text-warning">
-              <i class='bx bx-show'></i>
-            </div>
-          </a>
-        </div>
+      <div class="dp-header-actions">
+        <a href="/data/pendapatan" class="dp-btn dp-btn--secondary">
+          <i class="bx bx-receipt" aria-hidden="true"></i>
+          <span>Data Pendapatan</span>
+        </a>
+        <button type="button" onclick="refreshData()" class="dp-btn dp-btn--secondary">
+          <i class="bx bx-refresh" aria-hidden="true"></i>
+          <span>Refresh</span>
+        </button>
       </div>
-    </div>
+    </header>
 
-    <!-- Total Transactions -->
-    <div class="col-12 col-sm-6 col-lg-3">
-      <div class="payment-card p-4">
-        <div class="d-flex justify-content-between align-items-center">
-          <div>
-            <p class="text-muted small mb-1 fw-medium">Total Transaksi Bulan Ini</p>
-            <h5 class="fw-bold text-dark mb-2">{{ number_format($totalTransactions ?? 0, 0, ',', '.') }}</h5>
-          </div>
-          <div class="stat-icon bg-info bg-opacity-10 text-info">
-            <i class="bx bx-receipt"></i>
-          </div>
+    <!-- 4 Symmetrical KPI Summary Cards -->
+    <section class="dp-kpi-grid" aria-label="Ringkasan pembayaran pelanggan">
+      <a href="/pembayaran/daily" class="dp-kpi-card" data-bs-toggle="tooltip" data-bs-placement="bottom"
+        title="Lihat detail pembayaran hari ini">
+        <div class="dp-kpi-top">
+          <span class="dp-kpi-label">Pembayaran Hari Ini</span>
+          <span class="dp-kpi-icon dp-kpi-icon--emerald" aria-hidden="true"><i class="bx bx-calendar-check"></i></span>
         </div>
-      </div>
-    </div>
-
-    <!-- Request Edit Pembayaran -->
-    <div class="col-12 col-sm-6 col-lg-3">
-      <a href="/requestEdit/pembayaran" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Lihat Daftar Request">
-        <div class="payment-card p-4">
-          <div class="d-flex justify-content-between align-items-center">
-            <div>
-              <p class="text-muted small mb-1 fw-medium">Request Edit</p>
-              <h5 class="fw-bold text-dark mb-0">{{ $editPembayaran }}</h5>
-            </div>
-            <div class="stat-icon bg-danger bg-opacity-10 text-danger">
-              <i class="bx bx-refresh"></i>
-            </div>
+        <div>
+          <div class="dp-kpi-value dp-tabular">Rp {{ number_format($todayPayments ?? 0, 0, ',', '.') }}</div>
+          <div class="dp-kpi-meta dp-kpi-meta--link">
+            <span>{{ $paymentNow ?? 0 }} pelanggan hari ini</span>
+            <i class="bx bx-right-arrow-alt" aria-hidden="true"></i>
           </div>
         </div>
       </a>
-    </div>
-  </div>
 
-  <!-- Payment Method Statistics -->
-  <div class="payment-method-section">
-    <h6 class="fw-semibold mb-3">
-      <i class="bx bx-credit-card me-2"></i>Statistik Metode Pembayaran
-      @if (isset($month) && $month)
-          <small class="text-muted fw-normal">
-            (Bulan
-            {{ [
-          1 => 'Januari',
-          2 => 'Februari',
-          3 => 'Maret',
-          4 => 'April',
-          5 => 'Mei',
-          6 => 'Juni',
-          7 => 'Juli',
-          8 => 'Agustus',
-          9 => 'September',
-          10 => 'Oktober',
-          11 => 'November',
-          12 => 'Desember',
-        ][$month] ?? $month }})
-          </small>
-      @else
-        <small class="text-muted fw-normal">(Semua Bulan)</small>
-      @endif
-    </h6>
-
-    <div class="row g-4">
-      <!-- Cash Payments -->
-      <div class="col-12 col-sm-4">
-        <div class="payment-card method-card cash-card p-4">
-          <div class="d-flex justify-content-between align-items-start">
-            <div class="flex-grow-1">
-              <div class="stat-label mb-2 fw-bold">Pembayaran Cash</div>
-              <div class="stat-number text-success mb-4">Rp
-                {{ number_format($cashPayments ?? 0, 0, ',', '.') }}
-              </div>
-              <div class="stat-sublabel">Total Transaksi</div>
-            </div>
-            <div class="stat-icon bg-success bg-opacity-10 text-success">
-              <i class="bx bx-money"></i>
-            </div>
-          </div>
-          <div class="mt-2">
-            @if ($cashPayments == 0)
-              <span class="method-badge bg-secondary bg-opacity-10 text-secondary">
-                <i class="bx bx-info-circle me-1"></i>Belum ada data
-              </span>
-            @else
-              <span class="method-badge bg-success bg-opacity-10 text-success">
-                <i class="bx bx-check-circle me-1"></i>{{ $cashCount }} Pembayaran
-              </span>
-            @endif
-          </div>
+      <div class="dp-kpi-card">
+        <div class="dp-kpi-top">
+          <span class="dp-kpi-label">Pembayaran Bulan Ini</span>
+          <span class="dp-kpi-icon dp-kpi-icon--indigo" aria-hidden="true"><i class="bx bx-calendar"></i></span>
+        </div>
+        <div>
+          <div id="monthlyPaymentsValue" class="dp-kpi-value dp-tabular">Rp {{ number_format($monthlyPayments ?? 0, 0, ',', '.') }}</div>
+          <div class="dp-kpi-meta">Jumlah pelanggan: {{ $totalCustomer ?? 0 }}</div>
         </div>
       </div>
 
-      <!-- Bank Transfer Payments -->
-      <div class="col-12 col-sm-4">
-        <div class="payment-card method-card transfer-card p-4">
-          <div class="d-flex justify-content-between align-items-start">
-            <div class="flex-grow-1">
-              <div class="stat-label mb-2 fw-bold">Transfer Bank</div>
-              <div class="stat-number text-primary mb-3">Rp
-                {{ number_format($transferPayments ?? 0, 0, ',', '.') }}
-              </div>
-              <div class="stat-sublabel">Total transaksi</div>
-            </div>
-            <div class="stat-icon bg-danger bg-opacity-10 text-danger">
-              <i class="bx bx-transfer"></i>
-            </div>
-          </div>
-          <div class="mt-2">
-            @if ($transferPayments == 0)
-              <span class="method-badge bg-secondary bg-opacity-10 text-secondary">
-                <i class="bx bx-info-circle me-1"></i>Belum ada data
-              </span>
-            @else
-              <span class="method-badge bg-danger bg-opacity-10 text-danger">
-                <i class="bx bx-check-circle me-1"></i>{{ $transferCount }} Pembayaran
-              </span>
-            @endif
-          </div>
+      <div class="dp-kpi-card">
+        <div class="dp-kpi-top">
+          <span class="dp-kpi-label">Total Transaksi Bulan Ini</span>
+          <span class="dp-kpi-icon dp-kpi-icon--teal" aria-hidden="true"><i class="bx bx-receipt"></i></span>
+        </div>
+        <div>
+          <div id="totalTransactionsValue" class="dp-kpi-value dp-tabular">{{ number_format($totalTransactions ?? 0, 0, ',', '.') }}</div>
+          <div class="dp-kpi-meta">Total pencatatan pembayaran terverifikasi</div>
         </div>
       </div>
 
-      <!-- E-Wallet Payments -->
-      <div class="col-12 col-sm-4">
-        <div class="payment-card method-card ewallet-card p-4">
-          <div class="d-flex justify-content-between align-items-start">
-            <div class="flex-grow-1">
-              <div class="stat-label mb-2 fw-bold">E-Wallet</div>
-              <div class="stat-number text-warning mb-3">Rp
-                {{ number_format($ewalletPayments ?? 0, 0, ',', '.') }}
-              </div>
-              <div class="stat-sublabel">Total transaksi</div>
-            </div>
-            <div class="stat-icon bg-warning bg-opacity-10 text-warning">
-              <i class="bx bx-wallet"></i>
+      <a href="/requestEdit/pembayaran" class="dp-kpi-card" data-bs-toggle="tooltip" data-bs-placement="bottom"
+        title="Lihat daftar request edit pembayaran">
+        <div class="dp-kpi-top">
+          <span class="dp-kpi-label">Request Edit</span>
+          <span class="dp-kpi-icon dp-kpi-icon--rose" aria-hidden="true"><i class="bx bx-edit-alt"></i></span>
+        </div>
+        <div>
+          <div class="dp-kpi-value dp-tabular">{{ $editPembayaran ?? 0 }}</div>
+          <div class="dp-kpi-meta dp-kpi-meta--link">
+            <span>Lihat daftar request</span>
+            <i class="bx bx-right-arrow-alt" aria-hidden="true"></i>
+          </div>
+        </div>
+      </a>
+    </section>
+
+    <!-- 3 Payment Method Breakdown Cards -->
+    <section class="dp-method-card" aria-label="Statistik metode pembayaran">
+      <div class="dp-section-head">
+        <h2 class="dp-section-title">
+          <i class="bx bx-credit-card" aria-hidden="true"></i>
+          <span>Statistik Metode Pembayaran</span>
+        </h2>
+        <span class="dp-badge dp-badge--neutral">{{ $activeMonthText }}</span>
+      </div>
+
+      <div class="dp-method-grid">
+        <div class="dp-method-item">
+          <div class="dp-kpi-top">
+            <span class="dp-kpi-label">Pembayaran Cash</span>
+            <span class="dp-kpi-icon dp-kpi-icon--emerald" aria-hidden="true"><i class="bx bx-money"></i></span>
+          </div>
+          <div>
+            <div class="dp-kpi-value dp-tabular">Rp {{ number_format($cashPayments ?? 0, 0, ',', '.') }}</div>
+            <div class="mt-2">
+              @if (($cashPayments ?? 0) == 0)
+                <span class="dp-badge dp-badge--neutral"><i class="bx bx-info-circle" aria-hidden="true"></i>Belum ada data</span>
+              @else
+                <span class="dp-badge dp-badge--success"><i class="bx bx-check-circle" aria-hidden="true"></i>{{ $cashCount ?? 0 }} Pembayaran</span>
+              @endif
             </div>
           </div>
-          <div class="mt-2">
-            @if ($ewalletPayments > 0)
-              <span class="method-badge bg-success bg-opacity-10 text-success">
-                <i class="bx bx-check-circle me-1"></i>{{ $ewalletCount }} Pembayaran
-              </span>
-            @else
-              <span class="method-badge bg-secondary bg-opacity-10 text-secondary">
-                <i class="bx bx-info-circle me-1"></i>Belum ada data
-              </span>
-            @endif
+        </div>
+
+        <div class="dp-method-item">
+          <div class="dp-kpi-top">
+            <span class="dp-kpi-label">Transfer Bank</span>
+            <span class="dp-kpi-icon dp-kpi-icon--indigo" aria-hidden="true"><i class="bx bx-transfer"></i></span>
+          </div>
+          <div>
+            <div class="dp-kpi-value dp-tabular">Rp {{ number_format($transferPayments ?? 0, 0, ',', '.') }}</div>
+            <div class="mt-2">
+              @if (($transferPayments ?? 0) == 0)
+                <span class="dp-badge dp-badge--neutral"><i class="bx bx-info-circle" aria-hidden="true"></i>Belum ada data</span>
+              @else
+                <span class="dp-badge dp-badge--info"><i class="bx bx-check-circle" aria-hidden="true"></i>{{ $transferCount ?? 0 }} Pembayaran</span>
+              @endif
+            </div>
+          </div>
+        </div>
+
+        <div class="dp-method-item">
+          <div class="dp-kpi-top">
+            <span class="dp-kpi-label">E-Wallet &amp; Online</span>
+            <span class="dp-kpi-icon dp-kpi-icon--amber" aria-hidden="true"><i class="bx bx-wallet"></i></span>
+          </div>
+          <div>
+            <div class="dp-kpi-value dp-tabular">Rp {{ number_format($ewalletPayments ?? 0, 0, ',', '.') }}</div>
+            <div class="mt-2">
+              @if (($ewalletPayments ?? 0) > 0)
+                <span class="dp-badge dp-badge--warn"><i class="bx bx-check-circle" aria-hidden="true"></i>{{ $ewalletCount ?? 0 }} Pembayaran</span>
+              @else
+                <span class="dp-badge dp-badge--neutral"><i class="bx bx-info-circle" aria-hidden="true"></i>Belum ada data</span>
+              @endif
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <!-- Search and Filter Section -->
-  <div class="search-card p-4 mb-4">
-    <form id="filterForm">
-      <div class="row g-3">
-        <!-- Search Input -->
-        <div class="col-12 col-lg-3">
-          <label class="form-label fw-medium text-dark">Pencarian</label>
-          <div class="position-relative">
-            <input type="text" id="searchInput" name="search" value="{{ $search ?? '' }}"
-              placeholder="Cari nama customer, paket, atau metode pembayaran..." class="form-control">
+    <!-- Main Unified Workspace Card -->
+    <section class="dp-surface-card" aria-label="Filter dan daftar pembayaran customer">
+      <!-- Filter Section -->
+      <search class="dp-filter-section" aria-label="Filter daftar pembayaran">
+        <form id="filterForm" class="dp-filter-grid">
+          <div class="dp-field dp-col-search">
+            <label for="searchInput">Pencarian</label>
+            <div class="dp-search-wrap">
+              <i class="bx bx-search dp-search-icon" aria-hidden="true"></i>
+              <input type="search" id="searchInput" name="search" value="{{ $search ?? '' }}"
+                placeholder="Cari nama customer, paket, atau metode pembayaran..."
+                class="dp-input dp-input--with-icon" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="dp-field dp-col-agen">
+            <label for="agen_id">Agen</label>
+            <select name="agen_id" id="agen_id" class="dp-select">
+              <option value="">Semua Agen</option>
+              @foreach ($agents as $agent)
+                <option value="{{ $agent->id }}" {{ (isset($agen_id) && $agen_id == $agent->id) ? 'selected' : '' }}>
+                  {{ $agent->name }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="dp-field dp-col-metode">
+            <label for="metodeFilter">Metode Pembayaran</label>
+            <select id="metodeFilter" name="metode" class="dp-select">
+              <option value="">Semua Metode</option>
+              @foreach ($paymentMethods ?? [] as $method)
+                <option value="{{ $method }}" {{ ($metode ?? '') == $method ? 'selected' : '' }}>
+                  {{ $method }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="dp-field dp-col-bulan">
+            <label for="monthFilter">Filter Bulan</label>
+            <select id="monthFilter" name="month" class="dp-select" title="Pilih Bulan">
+              <option value="">Semua Bulan</option>
+              @foreach ($monthNames as $value => $name)
+                <option value="{{ $value }}" {{ ($month ?? date('n')) == $value ? 'selected' : '' }}>
+                  {{ $name }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="dp-field dp-col-reset">
+            <a href="{{ route('pembayaran') }}" class="dp-btn dp-btn--secondary" title="Reset semua filter">
+              <i class="bx bx-rotate-left" aria-hidden="true"></i>
+              <span>Reset</span>
+            </a>
+          </div>
+        </form>
+      </search>
+
+      <!-- Table Title -->
+      <div class="dp-table-header">
+        <div class="dp-table-title-group">
+          <h2 class="dp-table-title">Daftar Pembayaran Customer</h2>
+          <span class="dp-badge dp-badge--neutral dp-tabular">{{ number_format($payments->total() ?? 0, 0, ',', '.') }} Transaksi</span>
+        </div>
+      </div>
+
+      <!-- Operational Toolbar -->
+      <div class="dp-toolbar">
+        <div class="dp-toolbar-group">
+          <div class="dropdown">
+            <button type="button" class="dp-btn dp-btn--secondary dp-btn--sm dropdown-toggle" data-bs-toggle="dropdown"
+              aria-expanded="false">
+              <i class="bx bx-export" aria-hidden="true"></i>
+              <span>Export Excel</span>
+            </button>
+            <ul class="dropdown-menu">
+              <li>
+                <a class="dropdown-item" href="#" onclick="exportData('harian'); return false;">
+                  <i class="bx bx-file me-1"></i>Harian
+                </a>
+              </li>
+              <li>
+                <a class="dropdown-item" href="#" onclick="exportData('bulanan'); return false;">
+                  <i class="bx bx-file me-1"></i>Bulanan
+                </a>
+              </li>
+              <li>
+                <a class="dropdown-item" href="#" onclick="exportData('currentMonth'); return false;">
+                  <i class="bx bx-calendar-check me-1"></i>Export Bulan Saat Ini
+                </a>
+              </li>
+              <li>
+                <a class="dropdown-item" href="#" onclick="showExportModal(); return false;">
+                  <i class="bx bx-calendar me-1"></i>Custom Range
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
 
-        <!-- Agent Filter -->
-        <div class="col-12 col-lg-3">
-          <label class="form-label fw-medium text-dark">Agen</label>
-          <select name="agen_id" id="agen_id" class="form-select">
-            <option value="">Semua Agen</option>
-            @foreach ($agents as $agent)
-              <option value="{{ $agent->id }}" {{ (isset($agen_id) && $agen_id == $agent->id) ? 'selected' : '' }}>
-                {{ $agent->name }}
-              </option>
-            @endforeach
+        <div class="dp-entries-wrap">
+          <label for="entriesPerPage" class="mb-0">Tampilkan:</label>
+          <select id="entriesPerPage" class="form-select dp-entries-select" style="width: auto;">
+            <option value="10" selected>10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="all">Semua</option>
           </select>
-        </div>
-
-        <!-- Payment Method Filter -->
-        <div class="col-12 col-md-6 col-lg-3">
-          <label class="form-label fw-medium text-dark">Metode Pembayaran</label>
-          <select id="metodeFilter" name="metode" class="form-select">
-            <option value="">Semua Metode</option>
-            @foreach ($paymentMethods ?? [] as $method)
-              <option value="{{ $method }}" {{ ($metode ?? '') == $method ? 'selected' : '' }}>
-                {{ $method }}
-              </option>
-            @endforeach
-          </select>
-        </div>
-
-        <!-- Month Filter -->
-        <div class="col-12 col-md-6 col-lg-3">
-          <label for="monthFilter" class="form-label fw-medium text-dark">Filter Bulan</label>
-          <select id="monthFilter" name="month" class="form-select" title="Pilih Bulan">
-            <option value="">Semua Bulan</option>
-            @php
-              $months = [
-                1 => 'Januari',
-                2 => 'Februari',
-                3 => 'Maret',
-                4 => 'April',
-                5 => 'Mei',
-                6 => 'Juni',
-                7 => 'Juli',
-                8 => 'Agustus',
-                9 => 'September',
-                10 => 'Oktober',
-                11 => 'November',
-                12 => 'Desember',
-              ];
-            @endphp
-            @foreach ($months as $value => $name)
-              <option value="{{ $value }}" {{ ($month ?? date('n')) == $value ? 'selected' : '' }}>
-                {{ $name }}
-              </option>
-            @endforeach
-          </select>
+          <span>Entri</span>
         </div>
       </div>
-    </form>
-  </div>
 
-  <!-- Data Table -->
-  <div class="table-card">
-    <div class="p-6 border-bottom">
-      <h5 class="fw-semibold text-dark mb-0">Daftar Pembayaran Customer</h5>
-    </div>
-
-    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3 p-4 border-bottom">
-      <div class="d-flex flex-column flex-sm-row gap-2">
-        <div class="dropdown">
-          <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown"
-            aria-expanded="false">
-            <i class="bx bx-export me-1"></i>Export
-          </button>
-          <ul class="dropdown-menu">
-            <li>
-              <a class="dropdown-item" href="#" onclick="exportData('harian')">
-                <i class="bx bx-file me-1"></i>Harian
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="#" onclick="exportData('bulanan')">
-                <i class="bx bx-file me-1"></i>Bulanan
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="#" onclick="exportData('currentMonth')">
-                <i class="bx bx-calendar-check me-1"></i>Export Bulan Saat Ini
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="#" onclick="showExportModal()">
-                <i class="bx bx-calendar me-1"></i>Custom Range
-              </a>
-            </li>
-          </ul>
-        </div>
-      </div>
-      <div class="d-flex align-items-center gap-2">
-        <label class="form-label mb-0 text-muted small">Tampilkan:</label>
-        <select id="entriesPerPage" class="form-select form-select-sm" style="width: auto;">
-          <option value="10" selected>10</option>
-          <option value="25">25</option>
-          <option value="50">50</option>
-          <option value="100">100</option>
-          <option value="all">Semua</option>
-        </select>
-        <span class="text-muted small">Entri</span>
-      </div>
-    </div>
-
-    <div class="table-responsive p-2">
-      <div id="tableContainer">
-        <table class="table table-hover">
+      <!-- Table Content -->
+      <div class="dp-table-wrap" id="tableContainer">
+        <table class="dp-table">
           <thead>
             <tr>
-              <th>No</th>
-              <th>Customer</th>
-              <th>Paket</th>
-              <th>Jumlah Bayar</th>
-              <th>Tanggal Bayar</th>
-              <th>Metode Bayar</th>
-              <th>Status</th>
-              <th>Admin / Agen</th>
-              <th>Aksi</th>
-              <th>Keterangan</th>
+              <th scope="col">Pelanggan</th>
+              <th scope="col">Paket</th>
+              <th scope="col" class="dp-align-end">Jumlah Bayar</th>
+              <th scope="col">Tanggal Bayar</th>
+              <th scope="col">Metode &amp; Petugas</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="dp-align-center">Aksi</th>
             </tr>
           </thead>
-          <tbody id="tableBody" style="font-size: 14px">
-            @forelse($invoicePay ?? [] as $index => $payment)
-              <tr class="@if($payment->invoice->customer->trashed()) bg-danger bg-opacity-10 @endif">
-                <td class="fw-medium">{{ $payments->firstItem() + $index }}</td>
-                <td>
-                  <div>
-                    <div class="fw-medium text-dark">
-                      {{ $payment->invoice->customer->nama_customer ?? 'N/A' }}
+          <tbody id="tableBody">
+            @forelse($invoicePay ?? [] as $payment)
+              @php
+                $isTrashed = $payment->invoice && $payment->invoice->customer && $payment->invoice->customer->trashed();
+                $customerName = $payment->invoice->customer->nama_customer ?? 'N/A';
+                $customerAddr = $payment->invoice->customer->alamat ?? '';
+                $formattedDate = \Carbon\Carbon::parse($payment->tanggal_bayar . ' ' . \Carbon\Carbon::parse($payment->created_at)->format('H:i:s'))->format('d-m-Y H:i:s');
+                $tipeLabel = $payment->tipe_pembayaran == 'reguler' ? 'Pembayaran Reguler' : 'Pembayaran Diskon';
+              @endphp
+              <tr class="dp-main-row {{ $isTrashed ? 'dp-row-trashed' : '' }}">
+                <th scope="row">
+                  <div class="dp-cust-wrap">
+                    <button type="button" class="dp-expand-btn js-toggle-payment"
+                      aria-expanded="false" aria-controls="detail-pay-{{ $payment->id }}"
+                      title="Lihat rincian pembayaran"
+                      aria-label="Lihat rincian pembayaran {{ $customerName }}">
+                      <i class="bx bx-chevron-right dp-expand-icon" aria-hidden="true"></i>
+                    </button>
+                    <div class="min-w-0">
+                      <div class="d-flex flex-wrap align-items-center gap-1">
+                        <span class="dp-cust-name">{{ $customerName }}</span>
+                        @if ($isTrashed)
+                          <span class="dp-badge dp-badge--danger">Deaktivasi</span>
+                        @endif
+                      </div>
+                      <div class="dp-subtext">{{ Str::limit($customerAddr ?: '-', 38) }}</div>
                     </div>
-                    <small class="text-muted">
-                      {{ Str::limit($payment->invoice->customer->alamat ?? '', 30) }}
-                    </small>
                   </div>
+                </th>
+                <td>
+                  <span class="dp-paket-pill">{{ $payment->invoice->paket->nama_paket ?? 'N/A' }}</span>
+                </td>
+                <td class="dp-cell-end dp-tabular">
+                  <div class="dp-amount-val">Rp {{ number_format($payment->jumlah_bayar ?? 0, 0, ',', '.') }}</div>
+                  <div class="dp-subtext">{{ $tipeLabel }}</div>
+                </td>
+                <td class="dp-tabular">
+                  <div class="fw-semibold">{{ $formattedDate }}</div>
                 </td>
                 <td>
-                  <span class="badge bg-info bg-opacity-10 text-primary mb-2">
-                    {{ $payment->invoice->paket->nama_paket ?? 'N/A' }}
-                  </span>
-                  @if($payment->invoice->customer->trashed())
-                    <span class="badge bg-label-danger">Deaktivasi</span>
-                  @endif
-                </td>
-                <td>
-                  <div class="d-flex align-items-center">
-                    <span class="fw-semibold text-danger">
-                      Rp {{ number_format($payment->jumlah_bayar, 0, ',', '.') }}
+                  <div class="d-flex flex-column align-items-start gap-1">
+                    <span class="dp-method-pill">
+                      <i class="bx bx-credit-card" aria-hidden="true"></i>
+                      <span>{{ $payment->metode_bayar }}</span>
                     </span>
-                  </div>
-                </td>
-                <td>
-                  <div class="d-flex justify-content-between">
-                    <i class="bx bx-calendar text-primary me-1"></i>
-                    {{ \Carbon\Carbon::parse($payment->tanggal_bayar . ' ' . \Carbon\Carbon::parse($payment->created_at)->format('H:i:s'))->format('d-m-Y H:i:s') }}
-                  </div>
-                </td>
-                <td>
-                  <div class="payment-method-stack">
-                    <div class="payment-method-badge bg-info bg-opacity-10 text-primary">
-                      <i class="bx bx-credit-card me-1"></i>
-                      {{ $payment->metode_bayar }}
-                    </div>
-                    <small class="payment-type-text text-muted mt-1">
-                      {{ $payment->tipe_pembayaran == 'reguler' ? 'Pembayaran Reguler' : 'Pembayaran Diskon' }}
-                    </small>
+                    @if ($payment->user)
+                      <span class="dp-badge dp-badge--danger">{{ $payment->user->name }}</span>
+                    @else
+                      <span class="dp-badge dp-badge--info">Tripay</span>
+                    @endif
                   </div>
                 </td>
                 <td>
                   @if ($payment->status)
                     @if ($payment->status->nama_status == 'Sudah Bayar')
-                      <span class="status-badge bg-success bg-opacity-10 text-success">
-                        <i class="bx bx-check-circle"></i>
-                        {{ $payment->status->nama_status }}
+                      <span class="dp-badge dp-badge--success">
+                        <i class="bx bx-check-circle" aria-hidden="true"></i>{{ $payment->status->nama_status }}
                       </span>
                     @else
-                      <span class="status-badge bg-secondary bg-opacity-10 text-secondary">
-                        <i class="bx bx-time-five"></i>
-                        {{ $payment->status->nama_status }}
+                      <span class="dp-badge dp-badge--neutral">
+                        <i class="bx bx-time-five" aria-hidden="true"></i>{{ $payment->status->nama_status }}
                       </span>
                     @endif
                   @else
-                    <span class="status-badge bg-secondary bg-opacity-10 text-secondary">N/A</span>
+                    <span class="dp-badge dp-badge--neutral">N/A</span>
                   @endif
                 </td>
-                <td>
-                  @if ($payment->user)
-                    <span class="status-badge bg-danger bg-opacity-10 text-danger fw-bold">
-                      {{ $payment->user->name }}
-                    </span>
+                <td class="dp-cell-center">
+                  @if ($isTrashed)
+                    <span class="dp-subtext fw-semibold">-</span>
                   @else
-                    <span class="status-badge bg-info bg-opacity-10 text-primary fw-bold">Tripay</span>
-                  @endif
-                </td>
-                <td>
-                  @if($payment->invoice->customer->trashed())
-                    <div class="d-flex justify-content-center">
-                      <span class="text-center fw-bold">-</span>
+                    <div class="dp-action-group">
+                      @if ($payment->status_id == 8)
+                        <button type="button" class="dp-icon-btn dp-icon-btn--edit" data-bs-toggle="modal"
+                          data-bs-target="#editModal{{ $payment->id }}" title="Edit Pembayaran"
+                          aria-label="Edit pembayaran {{ $customerName }}">
+                          <i class="bx bx-pencil" aria-hidden="true"></i>
+                        </button>
+                        <a href="/kirim-ulang/{{ $payment->id }}" class="dp-icon-btn dp-icon-btn--wa"
+                          data-bs-toggle="tooltip" data-bs-placement="bottom" title="Kirim Notifikasi Pembayaran Berhasil"
+                          aria-label="Kirim notifikasi ulang {{ $customerName }}">
+                          <i class="bx bx-message" aria-hidden="true"></i>
+                        </a>
+                      @else
+                        <button type="button" class="dp-icon-btn dp-icon-btn--edit" disabled
+                          title="Edit hanya tersedia untuk status Sudah Bayar" aria-label="Edit dinonaktifkan">
+                          <i class="bx bx-pencil" aria-hidden="true"></i>
+                        </button>
+                      @endif
+                      <button type="button" class="dp-icon-btn dp-icon-btn--delete btn-delete-payment"
+                        data-url="/hapus/transaksi/{{ $payment->id }}"
+                        data-customer="{{ $customerName }}"
+                        data-amount="{{ number_format($payment->jumlah_bayar, 0, ',', '.') }}"
+                        data-metode="{{ $payment->metode_bayar }}"
+                        data-tanggal="{{ $formattedDate }}"
+                        data-bs-toggle="tooltip" data-bs-placement="bottom" title="Hapus Pembayaran"
+                        aria-label="Hapus pembayaran {{ $customerName }}">
+                        <i class="bx bx-trash" aria-hidden="true"></i>
+                      </button>
                     </div>
-                  @else
-                    @if ($payment->status_id == 8)
-                      <div class="d-flex justify-content-center gap-2">
-                        <a class="btn btn-outline-warning btn-sm text-warning" data-bs-toggle="modal"
-                          data-bs-target="#editModal{{ $payment->id }}">
-                          <i class="bx bx-pencil"></i>
-                        </a>
-                        <a href="/kirim-ulang/{{ $payment->id }}" class="btn btn-outline-info btn-sm text-info"
-                          data-bs-toggle="tooltip" data-bs-placement="bottom" title="Kirim Notifikasi Pembayaran Berhasil">
-                          <i class="bx bx-message"></i>
-                        </a>
-                      </div>
-                      <div class="d-flex justify-content-center gap-2 mt-3">
-                        <button type="button" class="btn btn-outline-danger btn-sm text-danger btn-delete-payment"
-                          data-url="/hapus/transaksi/{{ $payment->id }}"
-                          data-customer="{{ $payment->invoice->customer->nama_customer ?? 'N/A' }}"
-                          data-amount="{{ number_format($payment->jumlah_bayar, 0, ',', '.') }}"
-                          data-metode="{{ $payment->metode_bayar }}"
-                          data-tanggal="{{ \Carbon\Carbon::parse($payment->tanggal_bayar . ' ' . \Carbon\Carbon::parse($payment->created_at)->format('H:i:s'))->format('d-m-Y H:i:s') }}">
-                          <i class="bx bx-trash"></i>
-                        </button>
-                      </div>
-                    @else
-                      {{-- If status is not 8, only show disabled edit button and delete button --}}
-                      <div class="d-flex justify-content-center gap-2">
-                        <button class="btn btn-outline-warning btn-sm text-warning" disabled>
-                          <i class="bx bx-pencil"></i>
-                        </button>
-                        <button type="button" class="btn btn-outline-danger btn-sm text-danger btn-delete-payment"
-                          data-url="/hapus/transaksi/{{ $payment->id }}"
-                          data-customer="{{ $payment->invoice->customer->nama_customer ?? 'N/A' }}"
-                          data-amount="{{ number_format($payment->jumlah_bayar, 0, ',', '.') }}"
-                          data-metode="{{ $payment->metode_bayar }}"
-                          data-tanggal="{{ \Carbon\Carbon::parse($payment->tanggal_bayar . ' ' . \Carbon\Carbon::parse($payment->created_at)->format('H:i:s'))->format('d-m-Y H:i:s') }}">
-                          <i class="bx bx-trash"></i>
-                        </button>
-                      </div>
-                    @endif
                   @endif
                 </td>
-                <td>
-                  <span class="fw-bold">
-                    <small>{{ $payment->keterangan }}</small>
-                  </span>
+              </tr>
+              <tr id="detail-pay-{{ $payment->id }}" class="dp-detail-row" hidden>
+                <td colspan="7" class="dp-detail-cell">
+                  <div class="dp-detail-panel">
+                    <div class="dp-detail-grid">
+                      <div class="dp-detail-card">
+                        <div class="dp-detail-head">
+                          <span><i class="bx bx-user me-1" aria-hidden="true"></i>Detail Transaksi</span>
+                          <span class="dp-badge dp-badge--neutral dp-mono">#{{ $payment->id }}</span>
+                        </div>
+                        <div class="dp-kv-grid">
+                          <div class="dp-kv-item">
+                            <span class="dp-kv-label">Pelanggan</span>
+                            <span class="dp-kv-value">{{ $customerName }}</span>
+                          </div>
+                          <div class="dp-kv-item">
+                            <span class="dp-kv-label">Petugas / Kanal</span>
+                            <span class="dp-kv-value">{{ $payment->user->name ?? 'Tripay' }}</span>
+                          </div>
+                          <div class="dp-kv-item">
+                            <span class="dp-kv-label">Tipe Pembayaran</span>
+                            <span class="dp-kv-value">{{ $tipeLabel }}</span>
+                          </div>
+                          <div class="dp-kv-item">
+                            <span class="dp-kv-label">Metode Pembayaran</span>
+                            <span class="dp-kv-value">{{ $payment->metode_bayar }}</span>
+                          </div>
+                          <div class="dp-kv-item dp-kv-item--full">
+                            <span class="dp-kv-label">Alamat Lengkap</span>
+                            <span class="dp-kv-value">{{ $customerAddr ?: '-' }}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="dp-detail-card">
+                        <div class="dp-detail-head">
+                          <span><i class="bx bx-note me-1" aria-hidden="true"></i>Keterangan Pembayaran</span>
+                        </div>
+                        <div class="dp-kv-item">
+                          <span class="dp-kv-label">Catatan Tercatat</span>
+                          <span class="dp-kv-value">{{ $payment->keterangan ?: '-' }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </td>
               </tr>
             @empty
               <tr>
-                <td colspan="10" class="text-center py-5">
-                  <div class="d-flex flex-column align-items-center">
-                    <i class="bx bx-money text-muted" style="font-size: 3rem;"></i>
-                    <h5 class="text-dark mt-3 mb-2">Tidak ada data</h5>
-                    <p class="text-muted mb-0">Belum ada data pembayaran yang tersedia</p>
+                <td colspan="7" class="p-0">
+                  <div class="dp-empty-box">
+                    <div class="dp-empty-icon" aria-hidden="true"><i class="bx bx-money"></i></div>
+                    <h3 class="h6 fw-bold text-dark mb-1">Tidak ada data</h3>
+                    <p class="dp-subtext mb-0">Belum ada data pembayaran yang tersedia</p>
                   </div>
                 </td>
               </tr>
@@ -1012,213 +1851,200 @@
           </tbody>
         </table>
       </div>
-    </div>
 
-    <!-- Pagination -->
-    @if (isset($payments) && $payments->hasPages())
-      <div class="p-4 border-top" id="paginationContainer">
-        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3">
-          <div class="text-muted small">
-            Menampilkan {{ $payments->firstItem() ?? 0 }} sampai {{ $payments->lastItem() ?? 0 }}
-            dari {{ $payments->total() ?? 0 }} hasil
+      <!-- Pagination -->
+      @if (isset($payments) && $payments->hasPages())
+        <div class="dp-pagination-bar" id="paginationContainer">
+          <div class="dp-tabular">
+            Menampilkan <strong>{{ $payments->firstItem() ?? 0 }}</strong> sampai <strong>{{ $payments->lastItem() ?? 0 }}</strong>
+            dari <strong>{{ number_format($payments->total() ?? 0, 0, ',', '.') }}</strong> hasil
           </div>
-          <div>
-            <nav aria-label="Page navigation">
-              <ul class="pagination pagination-sm justify-content-center mb-0">
-                {{-- Previous Page Link --}}
-                @if ($payments->onFirstPage())
-                  <li class="page-item disabled">
-                    <span class="page-link">‹ Previous</span>
-                  </li>
+          <nav aria-label="Page navigation">
+            <ul class="dp-page-list">
+              @if ($payments->onFirstPage())
+                <li><span class="dp-page-btn is-disabled">‹ Previous</span></li>
+              @else
+                <li><a class="dp-page-btn ajax-pagination-old" href="#" data-page="{{ $payments->currentPage() - 1 }}">‹ Previous</a></li>
+              @endif
+
+              @php
+                $start = max(1, $payments->currentPage() - 2);
+                $end = min($payments->lastPage(), $payments->currentPage() + 2);
+              @endphp
+
+              @if ($start > 1)
+                <li><a class="dp-page-btn ajax-pagination-old" href="#" data-page="1">1</a></li>
+                @if ($start > 2)
+                  <li class="px-1" aria-hidden="true">...</li>
+                @endif
+              @endif
+
+              @for ($i = $start; $i <= $end; $i++)
+                @if ($i == $payments->currentPage())
+                  <li><span class="dp-page-btn is-active" aria-current="page">{{ $i }}</span></li>
                 @else
-                  <li class="page-item">
-                    <a class="page-link ajax-pagination-old" href="#" data-page="{{ $payments->currentPage() - 1 }}">‹
-                      Previous</a>
-                  </li>
+                  <li><a class="dp-page-btn ajax-pagination-old" href="#" data-page="{{ $i }}">{{ $i }}</a></li>
                 @endif
+              @endfor
 
-                {{-- Pagination Elements --}}
-                @php
-                  $start = max(1, $payments->currentPage() - 2);
-                  $end = min($payments->lastPage(), $payments->currentPage() + 2);
-                @endphp
-
-                {{-- First Page --}}
-                @if ($start > 1)
-                  <li class="page-item">
-                    <a class="page-link ajax-pagination-old" href="#" data-page="1">1</a>
-                  </li>
-                  @if ($start > 2)
-                    <li class="page-item disabled"><span class="page-link">...</span></li>
-                  @endif
+              @if ($end < $payments->lastPage())
+                @if ($end < $payments->lastPage() - 1)
+                  <li class="px-1" aria-hidden="true">...</li>
                 @endif
+                <li><a class="dp-page-btn ajax-pagination-old" href="#" data-page="{{ $payments->lastPage() }}">{{ $payments->lastPage() }}</a></li>
+              @endif
 
-                {{-- Page Numbers --}}
-                @for ($i = $start; $i <= $end; $i++)
-                  @if ($i == $payments->currentPage())
-                    <li class="page-item active">
-                      <span class="page-link">{{ $i }}</span>
-                    </li>
-                  @else
-                    <li class="page-item">
-                      <a class="page-link ajax-pagination-old" href="#" data-page="{{ $i }}">{{ $i }}</a>
-                    </li>
-                  @endif
-                @endfor
-
-                {{-- Last Page --}}
-                @if ($end < $payments->lastPage())
-                  @if ($end < $payments->lastPage() - 1)
-                    <li class="page-item disabled"><span class="page-link">...</span></li>
-                  @endif
-                  <li class="page-item">
-                    <a class="page-link ajax-pagination-old" href="#"
-                      data-page="{{ $payments->lastPage() }}">{{ $payments->lastPage() }}</a>
-                  </li>
-                @endif
-
-                {{-- Next Page Link --}}
-                @if ($payments->hasMorePages())
-                  <li class="page-item">
-                    <a class="page-link ajax-pagination-old" href="#" data-page="{{ $payments->currentPage() + 1 }}">Next
-                      ›</a>
-                  </li>
-                @else
-                  <li class="page-item disabled">
-                    <span class="page-link">Next ›</span>
-                  </li>
-                @endif
-              </ul>
-            </nav>
-          </div>
+              @if ($payments->hasMorePages())
+                <li><a class="dp-page-btn ajax-pagination-old" href="#" data-page="{{ $payments->currentPage() + 1 }}">Next ›</a></li>
+              @else
+                <li><span class="dp-page-btn is-disabled">Next ›</span></li>
+              @endif
+            </ul>
+          </nav>
         </div>
-      </div>
-    @endif
+      @else
+        <div class="dp-pagination-bar d-none" id="paginationContainer"></div>
+      @endif
+    </section>
   </div>
+
+  <!-- Toast Container -->
+  <div id="dpToastContainer" class="dp-toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Loading Overlay -->
-  <div id="loadingOverlay" class="loading-overlay d-none">
-    <div class="loading-content">
-      <div class="spinner"></div>
-      <span class="text-dark">Memuat data...</span>
+  <div id="loadingOverlay" class="dp-loading-overlay d-none" role="status" aria-live="polite">
+    <div class="dp-loading-box">
+      <div class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></div>
+      <span>Memuat data...</span>
     </div>
   </div>
 
-  {{-- Modal Edit Pembayaran --}}
-  @foreach ($payments as $pembayaran)
-    <div class="modal fade" id="editModal{{ $pembayaran->id }}" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">Edit Pembayaran {{ $pembayaran->invoice->customer->nama_customer }}</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <form action="/edit/pembayaran/{{ $pembayaran->id }}" method="POST" class="editPembayaranForm">
-            @csrf
-            <div class="modal-body">
-              <div class="row">
-                <div class="col-sm-6 mb-2">
-                  <label class="form-label">Nama Customer</label>
-                  <div class="input-group input-group-merge">
-                    <span class="input-group-text"><i class="bx bx-user"></i></span>
-                    <input type="text" class="form-control"
+  <!-- Edit Payment Modals Container (regenerated cleanly on AJAX updates) -->
+  <div id="ajaxEditModalsContainer">
+    @foreach ($payments as $pembayaran)
+      @php
+        $invTagihanNet = max(
+          (float) ($pembayaran->invoice->tagihan ?? 0)
+          - (float) ($pembayaran->invoice->diskon_nominal ?? 0)
+          + (float) ($pembayaran->invoice->tunggakan ?? 0)
+          + (float) ($pembayaran->invoice->tambahan ?? 0)
+          - (float) ($pembayaran->invoice->saldo ?? 0),
+          0
+        );
+      @endphp
+      <div class="modal fade" id="editModal{{ $pembayaran->id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered dp-modal-dialog">
+          <div class="modal-content dp-modal-content">
+            <div class="dp-modal-header">
+              <div class="dp-modal-title-wrap">
+                <span class="dp-modal-icon" aria-hidden="true"><i class="bx bx-edit-alt"></i></span>
+                <div class="min-w-0">
+                  <h5 class="modal-title dp-modal-title">Edit Pembayaran</h5>
+                  <p class="dp-modal-subtitle">
+                    <span class="fw-bold">{{ $pembayaran->invoice->customer->nama_customer ?? '-' }}</span>
+                    <span class="dp-badge dp-badge--neutral dp-mono">#{{ $pembayaran->id }}</span>
+                  </p>
+                </div>
+              </div>
+              <button type="button" class="dp-modal-close" data-bs-dismiss="modal" aria-label="Tutup dialog">
+                <i class="bx bx-x" aria-hidden="true"></i>
+              </button>
+            </div>
+            <form action="/edit/pembayaran/{{ $pembayaran->id }}" method="POST" class="editPembayaranForm">
+              @csrf
+              <div class="dp-modal-body">
+                <div class="dp-modal-grid">
+                  <div>
+                    <label class="dp-modal-label">Nama Customer</label>
+                    <input type="text" class="dp-input dp-input--readonly"
                       value="{{ $pembayaran->invoice->customer->nama_customer ?? '-' }}" readonly>
                   </div>
-                </div>
-                <div class="col-sm-6 mb-2">
-                  <label class="form-label">Total Tagihan</label>
-                  <div class="input-group input-group-merge">
-                    <span class="input-group-text"><i class="bx bx-money"></i></span>
-                    <input type="text" class="form-control"
-                      value="Rp {{ number_format($pembayaran->invoice->tagihan + $pembayaran->invoice->tunggakan + $pembayaran->invoice->tambahan - $pembayaran->invoice->saldo ?? 0, 0, ',', '.') }}"
-                      readonly>
+                  <div>
+                    <label class="dp-modal-label">Total Tagihan</label>
+                    <input type="text" class="dp-input dp-input--readonly dp-tabular"
+                      value="Rp {{ number_format($invTagihanNet, 0, ',', '.') }}" readonly>
                   </div>
                 </div>
 
-                <!-- Tipe Pembayaran -->
-                <div class="col-sm-12 mb-2">
-                  <label class="form-label">Tipe Pembayaran</label>
-                  <div class="input-group input-group-merge">
-                    <span class="input-group-text"><i class="bx bx-category"></i></span>
-                    <select name="tipe_pembayaran" class="form-select" required>
-                      <option value="reguler" {{ $pembayaran->tipe_pembayaran == 'reguler' ? 'selected' : '' }}>
-                        Pembayaran Reguler</option>
-                      <option value="diskon" {{ $pembayaran->tipe_pembayaran == 'diskon' ? 'selected' : '' }}>Pembayaran
-                        Diskon</option>
+                <div class="dp-modal-grid">
+                  <div>
+                    <label class="dp-modal-label">Tipe Pembayaran</label>
+                    <select name="tipe_pembayaran" class="dp-select" required>
+                      <option value="reguler" {{ $pembayaran->tipe_pembayaran == 'reguler' ? 'selected' : '' }}>Pembayaran Reguler</option>
+                      <option value="diskon" {{ $pembayaran->tipe_pembayaran == 'diskon' ? 'selected' : '' }}>Pembayaran Diskon</option>
                     </select>
                   </div>
-                </div>
-
-                {{-- Metode Pembayaran --}}
-                <div class="col-sm-12 mb-2">
-                  <label class="form-label">Metode Pembayaran</label>
-                  <div class="input-group input-group-merge">
-                    <span class="input-group-text"><i class="bx bx-credit-card"></i></span>
-                    <select name="metode_bayar" class="form-select" required>
+                  <div>
+                    <label class="dp-modal-label">Metode Pembayaran</label>
+                    <select name="metode_bayar" class="dp-select" required>
                       <option value="Cash" {{ $pembayaran->metode_bayar == 'Cash' ? 'selected' : '' }}>Cash</option>
-                      <option value="Transfer" {{ $pembayaran->metode_bayar == 'Transfer' ? 'selected' : '' }}>Transfer
-                      </option>
+                      <option value="Transfer" {{ $pembayaran->metode_bayar == 'Transfer' ? 'selected' : '' }}>Transfer</option>
                     </select>
                   </div>
                 </div>
 
-                <div class="col-sm-12 mb-2">
-                  <label class="form-label">Jumlah Bayar</label>
-                  <div class="input-group">
-                    <span class="input-group-text"><i class="bx bx-money"></i></span>
-                    <input type="text" name="jumlah" id="jumlah{{ $pembayaran->id }}" class="form-control"
-                      value="{{ $pembayaran->jumlah_bayar ? 'Rp ' . number_format($pembayaran->jumlah_bayar, 0, ',', '.') : 'Rp 0' }}"
-                      oninput="formatRupiahEdit(this, {{ $pembayaran->id }})">
-                    <input type="hidden" name="jumlahRaw" id="jumlahRaw{{ $pembayaran->id }}"
-                      value="{{ $pembayaran->jumlah_bayar ?? 0 }}">
-                  </div>
+                <div>
+                  <label class="dp-modal-label" for="jumlah{{ $pembayaran->id }}">Jumlah Bayar</label>
+                  <input type="text" name="jumlah" id="jumlah{{ $pembayaran->id }}" class="dp-input dp-tabular"
+                    value="{{ $pembayaran->jumlah_bayar ? 'Rp ' . number_format($pembayaran->jumlah_bayar, 0, ',', '.') : 'Rp 0' }}">
+                  <input type="hidden" name="jumlahRaw" id="jumlahRaw{{ $pembayaran->id }}"
+                    value="{{ $pembayaran->jumlah_bayar ?? 0 }}">
                 </div>
 
-                <div class="col-sm-12 mb-2">
-                  <label class="form-label">Keterangan Edit</label>
-                  <textarea name="keterangan" class="form-control" cols="10" rows="3"
+                <div>
+                  <label class="dp-modal-label">Keterangan Edit</label>
+                  <textarea name="keterangan" class="dp-textarea" rows="3"
                     placeholder="Masukkan alasan edit pembayaran..."></textarea>
                 </div>
               </div>
-            </div>
-            <div class="modal-footer">
-              <button class="btn btn-outline-warning btn-sm" type="submit">
-                <i class="bx bx-pencil me-2"></i>
-                Request Edit
-              </button>
-            </div>
-          </form>
+              <div class="dp-modal-footer">
+                <button type="button" class="dp-btn dp-btn--secondary" data-bs-dismiss="modal">Batal</button>
+                <button class="dp-btn dp-btn--primary" type="submit">
+                  <i class="bx bx-pencil" aria-hidden="true"></i>
+                  <span>Request Edit</span>
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       </div>
-    </div>
-  @endforeach
+    @endforeach
+  </div>
 
   <!-- Modal Export -->
   <div class="modal fade" id="exportModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title">Export Data Custom Range</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <div class="modal-dialog modal-dialog-centered dp-modal-dialog">
+      <div class="modal-content dp-modal-content">
+        <div class="dp-modal-header">
+          <div class="dp-modal-title-wrap">
+            <span class="dp-modal-icon" aria-hidden="true"><i class="bx bx-calendar-event"></i></span>
+            <div>
+              <h5 class="modal-title dp-modal-title">Export Data Custom Range</h5>
+              <p class="dp-modal-subtitle">Pilih rentang tanggal pembayaran untuk diunduh ke Excel.</p>
+            </div>
+          </div>
+          <button type="button" class="dp-modal-close" data-bs-dismiss="modal" aria-label="Tutup dialog">
+            <i class="bx bx-x" aria-hidden="true"></i>
+          </button>
         </div>
-        <div class="modal-body">
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label">Rentang Tanggal</label>
-              <div class="row g-2">
-                <div class="col-6">
-                  <input type="date" id="exportStartDate" class="form-control" title="Tanggal Mulai">
-                </div>
-                <div class="col-6">
-                  <input type="date" id="exportEndDate" class="form-control" title="Tanggal Akhir">
-                </div>
-              </div>
+        <div class="dp-modal-body">
+          <div class="dp-modal-grid">
+            <div>
+              <label for="exportStartDate" class="dp-modal-label">Tanggal Mulai</label>
+              <input type="date" id="exportStartDate" class="dp-input dp-tabular" title="Tanggal Mulai">
+            </div>
+            <div>
+              <label for="exportEndDate" class="dp-modal-label">Tanggal Akhir</label>
+              <input type="date" id="exportEndDate" class="dp-input dp-tabular" title="Tanggal Akhir">
             </div>
           </div>
         </div>
-        <div class="modal-footer gap-2">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
-          <button type="button" class="btn btn-primary" onclick="exportCustomRange()">Export</button>
+        <div class="dp-modal-footer">
+          <button type="button" class="dp-btn dp-btn--secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="button" class="dp-btn dp-btn--primary" onclick="exportCustomRange()">
+            <i class="bx bx-download" aria-hidden="true"></i>
+            <span>Export Excel</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1227,37 +2053,75 @@
 
 @section('page-script')
   <script>
+    const DP_PEMBAYARAN_CSRF = @json(csrf_token());
     let searchTimeout;
     let isLoading = false;
 
-    // Initialize page
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function initializeTooltips() {
+      if (typeof bootstrap === 'undefined') return;
+      document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
+        const existing = bootstrap.Tooltip.getInstance(el);
+        if (existing) existing.dispose();
+        new bootstrap.Tooltip(el);
+      });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
       initializeSearch();
       initializeFilters();
       initializeEntriesPerPage();
+      initializeTooltips();
+      bindJumlahRupiahInputs();
+
+      @if (session('success'))
+        Swal.fire({
+          title: 'Sukses!',
+          text: @json(session('success')),
+          icon: 'success',
+          timer: 2000,
+          showConfirmButton: false,
+          topLayer: true
+        });
+      @elseif (session('error'))
+        Swal.fire({
+          title: 'Gagal!',
+          text: @json(session('error')),
+          icon: 'error',
+          timer: 3000,
+          showConfirmButton: false,
+          topLayer: true
+        });
+      @endif
     });
 
-    // Initialize search functionality
     function initializeSearch() {
       const searchInput = document.getElementById('searchInput');
-
       if (searchInput) {
         searchInput.addEventListener('input', function () {
           clearTimeout(searchTimeout);
           searchTimeout = setTimeout(() => {
             applyFiltersAutomatically();
-          }, 500); // Debounce search for 500ms
+          }, 500);
         });
       }
     }
 
-    // Initialize filter functionality
     function initializeFilters() {
       const metodeFilter = document.getElementById('metodeFilter');
       const monthFilter = document.getElementById('monthFilter');
       const agenSelect = document.getElementById('agen_id');
 
-      [metodeFilter, monthFilter].forEach(element => {
+      [metodeFilter, monthFilter].forEach((element) => {
         if (element) {
           element.addEventListener('change', applyFiltersAutomatically);
         }
@@ -1268,7 +2132,7 @@
           new TomSelect('#agen_id', {
             create: false,
             allowEmptyOption: true,
-            onChange: function (value) {
+            onChange: function () {
               applyFiltersAutomatically();
             }
           });
@@ -1278,75 +2142,62 @@
       }
     }
 
-    // Initialize entries per page functionality
     function initializeEntriesPerPage() {
       const entriesSelect = document.getElementById('entriesPerPage');
-
       if (entriesSelect) {
         entriesSelect.addEventListener('change', function () {
-          const selectedValue = this.value;
-          loadDataWithAjax(selectedValue);
+          loadDataWithAjax(this.value);
         });
       }
     }
 
-    // Apply filters automatically (renamed from applyFilters)
     function applyFiltersAutomatically() {
       if (isLoading) return;
 
       const formData = new FormData(document.getElementById('filterForm'));
       const params = new URLSearchParams();
 
-      for (let [key, value] of formData.entries()) {
-        if (value.trim() !== '') {
+      for (const [key, value] of formData.entries()) {
+        if (String(value).trim() !== '') {
           params.append(key, value);
         }
       }
 
-      // Show loading
       showLoading();
 
-      // Reload page with filters for consistent pagination
       const url = new URL(window.location);
-      for (let [key, value] of params.entries()) {
+      for (const [key, value] of params.entries()) {
         url.searchParams.set(key, value);
       }
 
-      // Remove empty parameters
-      for (let key of url.searchParams.keys()) {
+      for (const key of Array.from(url.searchParams.keys())) {
         if (!params.has(key)) {
           url.searchParams.delete(key);
         }
       }
 
-      // Reload page with filters to maintain pagination consistency
       window.location.href = url.toString();
     }
 
-    // Load data using AJAX with entries per page
-    function loadDataWithAjax(perPage = 25, page = 1) {
+    function loadDataWithAjax(perPage = 10, page = 1) {
       if (isLoading) return;
 
       showLoading();
 
-      // Get current filter values
       const formData = new FormData(document.getElementById('filterForm'));
       const params = new URLSearchParams();
 
-      // Add form data to params
-      for (let [key, value] of formData.entries()) {
-        if (value.trim() !== '') {
+      for (const [key, value] of formData.entries()) {
+        if (String(value).trim() !== '') {
           params.append(key, value);
         }
       }
 
-      // Add per_page and page parameters
       params.append('per_page', perPage);
       if (page > 1) {
         params.append('page', page);
       }
 
-      // Make AJAX request
       fetch(`{{ route('pembayaran.ajax') }}?${params.toString()}`, {
         method: 'GET',
         headers: {
@@ -1355,27 +2206,29 @@
           'Content-Type': 'application/json',
         }
       })
-        .then(response => {
+        .then((response) => {
           if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
           }
           return response.json();
         })
-        .then(data => {
+        .then((data) => {
           if (data.success) {
             updateTableWithAjax(data.data.payments, data.data.pagination);
+            updateEditModalsWithAjax(data.data.payments);
             updateStatistics(data.data.statistics);
             updatePaginationWithAjax(data.data.pagination, perPage);
+            initializeTooltips();
 
-            // Show notification
-            const totalVisible = perPage === 'all' ? data.data.payments.length : Math.min(parseInt(perPage),
-              data.data.payments.length);
+            const totalVisible = perPage === 'all'
+              ? data.data.payments.length
+              : Math.min(parseInt(perPage, 10), data.data.payments.length);
             showNotification(`Menampilkan ${totalVisible} entri`, 'success');
           } else {
             showNotification(data.message || 'Terjadi kesalahan', 'error');
           }
         })
-        .catch(error => {
+        .catch((error) => {
           console.error('Error:', error);
           showNotification('Terjadi kesalahan saat memuat data', 'error');
         })
@@ -1384,237 +2237,307 @@
         });
     }
 
-    // Update table with AJAX data
-    function updateTableWithAjax(payments, pagination) {
+    function updateTableWithAjax(payments) {
       const tableBody = document.getElementById('tableBody');
-
       if (!tableBody) return;
 
-      if (payments.length === 0) {
+      if (!Array.isArray(payments) || payments.length === 0) {
         tableBody.innerHTML = `
-                                    <tr>
-                                        <td colspan="10" class="text-center py-5">
-                                            <div class="d-flex flex-column align-items-center">
-                                                <i class="bx bx-money text-muted" style="font-size: 3rem;"></i>
-                                                <h5 class="text-dark mt-3 mb-2">Tidak ada data</h5>
-                                                <p class="text-muted mb-0">Belum ada data pembayaran yang tersedia</p>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                `;
+          <tr>
+            <td colspan="7" class="p-0">
+              <div class="dp-empty-box">
+                <div class="dp-empty-icon" aria-hidden="true"><i class="bx bx-money"></i></div>
+                <h3 class="h6 fw-bold text-dark mb-1">Tidak ada data</h3>
+                <p class="dp-subtext mb-0">Belum ada data pembayaran yang tersedia</p>
+              </div>
+            </td>
+          </tr>
+        `;
         return;
       }
 
-      let tableHTML = '';
-      payments.forEach((payment, index) => {
-        let rowNumber;
-        if (pagination) {
-          const startIndex = ((pagination.current_page - 1) * pagination.per_page) + 1;
-          rowNumber = startIndex + index;
-        } else {
-          rowNumber = index + 1;
-        }
-        const isCustomerDeleted = payment.invoice?.customer?.deleted_at !== null && payment.invoice?.customer?.deleted_at !== undefined;
+      let html = '';
+      payments.forEach((payment) => {
+        const customer = payment.invoice?.customer || {};
+        const isCustomerDeleted = customer.deleted_at !== null && customer.deleted_at !== undefined;
+        const customerName = escapeHtml(customer.nama_customer || 'N/A');
+        const fullAddr = String(customer.alamat || '-');
+        const shortAddr = escapeHtml(fullAddr.length > 38 ? `${fullAddr.slice(0, 38)}...` : fullAddr);
+        const paketName = escapeHtml(payment.invoice?.paket?.nama_paket || 'N/A');
+        const formattedDate = escapeHtml(formatDateTime(payment.tanggal_bayar, payment.created_at));
+        const tipeLabel = payment.tipe_pembayaran === 'reguler' ? 'Pembayaran Reguler' : 'Pembayaran Diskon';
+        const metodeName = escapeHtml(payment.metode_bayar || '-');
+        const petugasName = payment.user ? escapeHtml(payment.user.name) : 'Tripay';
+        const petugasBadge = payment.user
+          ? `<span class="dp-badge dp-badge--danger">${petugasName}</span>`
+          : `<span class="dp-badge dp-badge--info">Tripay</span>`;
 
-        tableHTML += `
-                                    <tr class="${isCustomerDeleted ? 'bg-danger bg-opacity-10' : ''}">
-                                        <td class="fw-medium">${rowNumber}</td>
-                                        <td>
-                                            <div>
-                                                <div class="fw-medium text-dark">${payment.invoice?.customer?.nama_customer || 'N/A'}</div>
-                                                <small class="text-muted">${payment.invoice?.customer?.alamat ? payment.invoice.customer.alamat.substring(0, 30) + (payment.invoice.customer.alamat.length > 30 ? '...' : '') : ''}</small>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <span class="badge bg-info bg-opacity-10 text-primary mb-2">
-                                                ${payment.invoice?.paket?.nama_paket || 'N/A'}
-                                            </span>
-                                            ${isCustomerDeleted ? '<span class="badge bg-label-danger ms-1">Deaktivasi</span>' : ''}
-                                        </td>
-                                        <td>
-                                            <div class="d-flex align-items-center">
-                                                <span class="fw-semibold text-danger">
-                                                    Rp ${formatNumber(payment.jumlah_bayar || 0)}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div class="d-flex justify-content-between">
-                                                <i class="bx bx-calendar text-primary me-1"></i>
-                                                ${formatDateTime(payment.tanggal_bayar, payment.created_at)}
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <span class="payment-method-badge bg-info bg-opacity-10 text-primary">
-                                                <i class="bx bx-credit-card"></i>
-                                                ${payment.metode_bayar}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            ${getStatusBadge(payment.status)}
-                                        </td>
-                                        <td>
-                                            ${getUserBadge(payment.user)}
-                                        </td>
-                                        <td>
-                                            ${getActionButtons(payment)}
-                                        </td>
-                                        <td>
-                                            <span class="fw-bold">
-                                                <small>${payment.keterangan || ''}</small>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                `;
+        html += `
+          <tr class="dp-main-row ${isCustomerDeleted ? 'dp-row-trashed' : ''}">
+            <th scope="row">
+              <div class="dp-cust-wrap">
+                <button type="button" class="dp-expand-btn js-toggle-payment"
+                  aria-expanded="false" aria-controls="detail-pay-${Number(payment.id)}"
+                  title="Lihat rincian pembayaran"
+                  aria-label="Lihat rincian pembayaran ${customerName}">
+                  <i class="bx bx-chevron-right dp-expand-icon" aria-hidden="true"></i>
+                </button>
+                <div class="min-w-0">
+                  <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="dp-cust-name">${customerName}</span>
+                    ${isCustomerDeleted ? '<span class="dp-badge dp-badge--danger">Deaktivasi</span>' : ''}
+                  </div>
+                  <div class="dp-subtext">${shortAddr}</div>
+                </div>
+              </div>
+            </th>
+            <td><span class="dp-paket-pill">${paketName}</span></td>
+            <td class="dp-cell-end dp-tabular">
+              <div class="dp-amount-val">Rp ${formatNumber(payment.jumlah_bayar || 0)}</div>
+              <div class="dp-subtext">${escapeHtml(tipeLabel)}</div>
+            </td>
+            <td class="dp-tabular"><div class="fw-semibold">${formattedDate}</div></td>
+            <td>
+              <div class="d-flex flex-column align-items-start gap-1">
+                <span class="dp-method-pill">
+                  <i class="bx bx-credit-card" aria-hidden="true"></i>
+                  <span>${metodeName}</span>
+                </span>
+                ${petugasBadge}
+              </div>
+            </td>
+            <td>${getStatusBadge(payment.status)}</td>
+            <td class="dp-cell-center">${getActionButtons(payment)}</td>
+          </tr>
+          <tr id="detail-pay-${Number(payment.id)}" class="dp-detail-row" hidden>
+            <td colspan="7" class="dp-detail-cell">
+              <div class="dp-detail-panel">
+                <div class="dp-detail-grid">
+                  <div class="dp-detail-card">
+                    <div class="dp-detail-head">
+                      <span><i class="bx bx-user me-1" aria-hidden="true"></i>Detail Transaksi</span>
+                      <span class="dp-badge dp-badge--neutral dp-mono">#${Number(payment.id)}</span>
+                    </div>
+                    <div class="dp-kv-grid">
+                      <div class="dp-kv-item">
+                        <span class="dp-kv-label">Pelanggan</span>
+                        <span class="dp-kv-value">${customerName}</span>
+                      </div>
+                      <div class="dp-kv-item">
+                        <span class="dp-kv-label">Petugas / Kanal</span>
+                        <span class="dp-kv-value">${petugasName}</span>
+                      </div>
+                      <div class="dp-kv-item">
+                        <span class="dp-kv-label">Tipe Pembayaran</span>
+                        <span class="dp-kv-value">${escapeHtml(tipeLabel)}</span>
+                      </div>
+                      <div class="dp-kv-item">
+                        <span class="dp-kv-label">Metode Pembayaran</span>
+                        <span class="dp-kv-value">${metodeName}</span>
+                      </div>
+                      <div class="dp-kv-item dp-kv-item--full">
+                        <span class="dp-kv-label">Alamat Lengkap</span>
+                        <span class="dp-kv-value">${escapeHtml(fullAddr)}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="dp-detail-card">
+                    <div class="dp-detail-head">
+                      <span><i class="bx bx-note me-1" aria-hidden="true"></i>Keterangan Pembayaran</span>
+                    </div>
+                    <div class="dp-kv-item">
+                      <span class="dp-kv-label">Catatan Tercatat</span>
+                      <span class="dp-kv-value">${escapeHtml(payment.keterangan || '-')}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
       });
 
-      tableBody.innerHTML = tableHTML;
+      tableBody.innerHTML = html;
     }
 
-    // Update pagination with AJAX data
-    function updatePaginationWithAjax(pagination, perPage) {
-      const paginationContainer = document.querySelector('.p-4.border-top');
+    function updateEditModalsWithAjax(payments) {
+      const container = document.getElementById('ajaxEditModalsContainer');
+      if (!container || !Array.isArray(payments)) return;
 
+      container.innerHTML = payments.map((p) => {
+        const id = Number(p.id);
+        const inv = p.invoice || {};
+        const custName = escapeHtml(inv.customer?.nama_customer || '-');
+        const invNet = Math.max(
+          (Number(inv.tagihan || 0) - Number(inv.diskon_nominal || 0))
+          + Number(inv.tunggakan || 0)
+          + Number(inv.tambahan || 0)
+          - Number(inv.saldo || 0),
+          0
+        );
+        const rawAmount = Number(p.jumlah_bayar || 0);
+        return `
+          <div class="modal fade" id="editModal${id}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered dp-modal-dialog">
+              <div class="modal-content dp-modal-content">
+                <div class="dp-modal-header">
+                  <div class="dp-modal-title-wrap">
+                    <span class="dp-modal-icon" aria-hidden="true"><i class="bx bx-edit-alt"></i></span>
+                    <div class="min-w-0">
+                      <h5 class="modal-title dp-modal-title">Edit Pembayaran</h5>
+                      <p class="dp-modal-subtitle">
+                        <span class="fw-bold">${custName}</span>
+                        <span class="dp-badge dp-badge--neutral dp-mono">#${id}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <button type="button" class="dp-modal-close" data-bs-dismiss="modal" aria-label="Tutup dialog">
+                    <i class="bx bx-x" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <form action="/edit/pembayaran/${id}" method="POST" class="editPembayaranForm">
+                  <input type="hidden" name="_token" value="${escapeHtml(DP_PEMBAYARAN_CSRF)}">
+                  <div class="dp-modal-body">
+                    <div class="dp-modal-grid">
+                      <div>
+                        <label class="dp-modal-label">Nama Customer</label>
+                        <input type="text" class="dp-input dp-input--readonly" value="${custName}" readonly>
+                      </div>
+                      <div>
+                        <label class="dp-modal-label">Total Tagihan</label>
+                        <input type="text" class="dp-input dp-input--readonly dp-tabular" value="Rp ${formatNumber(invNet)}" readonly>
+                      </div>
+                    </div>
+                    <div class="dp-modal-grid">
+                      <div>
+                        <label class="dp-modal-label">Tipe Pembayaran</label>
+                        <select name="tipe_pembayaran" class="dp-select" required>
+                          <option value="reguler" ${p.tipe_pembayaran === 'reguler' ? 'selected' : ''}>Pembayaran Reguler</option>
+                          <option value="diskon" ${p.tipe_pembayaran === 'diskon' ? 'selected' : ''}>Pembayaran Diskon</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label class="dp-modal-label">Metode Pembayaran</label>
+                        <select name="metode_bayar" class="dp-select" required>
+                          <option value="Cash" ${p.metode_bayar === 'Cash' ? 'selected' : ''}>Cash</option>
+                          <option value="Transfer" ${p.metode_bayar === 'Transfer' ? 'selected' : ''}>Transfer</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label class="dp-modal-label" for="jumlah${id}">Jumlah Bayar</label>
+                      <input type="text" name="jumlah" id="jumlah${id}" class="dp-input dp-tabular" value="Rp ${formatNumber(rawAmount)}">
+                      <input type="hidden" name="jumlahRaw" id="jumlahRaw${id}" value="${rawAmount}">
+                    </div>
+                    <div>
+                      <label class="dp-modal-label">Keterangan Edit</label>
+                      <textarea name="keterangan" class="dp-textarea" rows="3" placeholder="Masukkan alasan edit pembayaran..."></textarea>
+                    </div>
+                  </div>
+                  <div class="dp-modal-footer">
+                    <button type="button" class="dp-btn dp-btn--secondary" data-bs-dismiss="modal">Batal</button>
+                    <button class="dp-btn dp-btn--primary" type="submit">
+                      <i class="bx bx-pencil" aria-hidden="true"></i>
+                      <span>Request Edit</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      bindJumlahRupiahInputs();
+    }
+
+    function updatePaginationWithAjax(pagination, perPage) {
+      const paginationContainer = document.getElementById('paginationContainer');
       if (!paginationContainer) return;
 
       if (perPage === 'all') {
-        // Show info for all entries but hide pagination controls
-        paginationContainer.style.display = 'block';
+        paginationContainer.classList.remove('d-none');
         const totalRecords = pagination ? pagination.total : 0;
-        paginationContainer.innerHTML = `
-                                    <div class="d-flex justify-content-center">
-                                        <div class="text-muted small">
-                                            Menampilkan semua ${formatNumber(totalRecords)} data
-                                        </div>
-                                    </div>
-                                `;
+        paginationContainer.innerHTML = `<div class="dp-tabular">Menampilkan semua <strong>${formatNumber(totalRecords)}</strong> data</div>`;
         return;
       }
 
       if (!pagination) {
-        // Hide pagination when no pagination data
-        paginationContainer.style.display = 'none';
+        paginationContainer.classList.add('d-none');
         return;
       }
 
-      // Show pagination container
-      paginationContainer.style.display = 'block';
-
-      // Generate pagination info
+      paginationContainer.classList.remove('d-none');
       const fromRecord = pagination.from || 0;
       const toRecord = pagination.to || 0;
       const totalRecords = pagination.total || 0;
+      const current = Number(pagination.current_page || 1);
+      const last = Number(pagination.last_page || 1);
 
-      // Generate pagination HTML with info
-      let paginationHTML = `
-                                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3">
-                                    <div class="text-muted small">
-                                        Menampilkan ${fromRecord} sampai ${toRecord} dari ${formatNumber(totalRecords)} hasil
-                                    </div>
-                                    <div>
-                                        <nav aria-label="Page navigation">
-                                            <ul class="pagination pagination-sm justify-content-center mb-0">
-                            `;
+      let items = '';
+      items += current > 1
+        ? `<li><a class="dp-page-btn ajax-pagination" href="#" data-page="${current - 1}">‹ Previous</a></li>`
+        : '<li><span class="dp-page-btn is-disabled">‹ Previous</span></li>';
 
-      // Previous button
-      if (pagination.current_page > 1) {
-        paginationHTML += `<li class="page-item">
-                                    <a class="page-link ajax-pagination" href="#" data-page="${pagination.current_page - 1}">‹ Previous</a>
-                                </li>`;
-      } else {
-        paginationHTML += `<li class="page-item disabled">
-                                    <span class="page-link">‹ Previous</span>
-                                </li>`;
-      }
-
-      // Page numbers
-      const startPage = Math.max(1, pagination.current_page - 2);
-      const endPage = Math.min(pagination.last_page, pagination.current_page + 2);
+      const startPage = Math.max(1, current - 2);
+      const endPage = Math.min(last, current + 2);
 
       if (startPage > 1) {
-        paginationHTML += `<li class="page-item">
-                                    <a class="page-link ajax-pagination" href="#" data-page="1">1</a>
-                                </li>`;
-        if (startPage > 2) {
-          paginationHTML += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
-        }
+        items += '<li><a class="dp-page-btn ajax-pagination" href="#" data-page="1">1</a></li>';
+        if (startPage > 2) items += '<li class="px-1" aria-hidden="true">...</li>';
       }
 
       for (let i = startPage; i <= endPage; i++) {
-        if (i === pagination.current_page) {
-          paginationHTML += `<li class="page-item active">
-                                        <span class="page-link">${i}</span>
-                                    </li>`;
-        } else {
-          paginationHTML += `<li class="page-item">
-                                        <a class="page-link ajax-pagination" href="#" data-page="${i}">${i}</a>
-                                    </li>`;
-        }
+        items += i === current
+          ? `<li><span class="dp-page-btn is-active" aria-current="page">${i}</span></li>`
+          : `<li><a class="dp-page-btn ajax-pagination" href="#" data-page="${i}">${i}</a></li>`;
       }
 
-      if (endPage < pagination.last_page) {
-        if (endPage < pagination.last_page - 1) {
-          paginationHTML += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
-        }
-        paginationHTML += `<li class="page-item">
-                                    <a class="page-link ajax-pagination" href="#" data-page="${pagination.last_page}">${pagination.last_page}</a>
-                                </li>`;
+      if (endPage < last) {
+        if (endPage < last - 1) items += '<li class="px-1" aria-hidden="true">...</li>';
+        items += `<li><a class="dp-page-btn ajax-pagination" href="#" data-page="${last}">${last}</a></li>`;
       }
 
-      // Next button
-      if (pagination.current_page < pagination.last_page) {
-        paginationHTML += `<li class="page-item">
-                                    <a class="page-link ajax-pagination" href="#" data-page="${pagination.current_page + 1}">Next ›</a>
-                                </li>`;
-      } else {
-        paginationHTML += `<li class="page-item disabled">
-                                    <span class="page-link">Next ›</span>
-                                </li>`;
-      }
+      items += current < last
+        ? `<li><a class="dp-page-btn ajax-pagination" href="#" data-page="${current + 1}">Next ›</a></li>`
+        : '<li><span class="dp-page-btn is-disabled">Next ›</span></li>';
 
-      paginationHTML += `
-                                            </ul>
-                                        </nav>
-                                    </div>
-                                </div>
-                            `;
-
-      // Update pagination container
-      paginationContainer.innerHTML = paginationHTML;
-
-      // Add event listeners to pagination links
-      const paginationLinks = paginationContainer.querySelectorAll('.ajax-pagination');
-      paginationLinks.forEach(link => {
-        link.addEventListener('click', function (e) {
-          e.preventDefault();
-          const page = this.getAttribute('data-page');
-          loadDataWithAjax(getCurrentPerPage(), page);
-        });
-      });
+      paginationContainer.innerHTML = `
+        <div class="dp-tabular">
+          Menampilkan <strong>${fromRecord}</strong> sampai <strong>${toRecord}</strong> dari <strong>${formatNumber(totalRecords)}</strong> hasil
+        </div>
+        <nav aria-label="Page navigation">
+          <ul class="dp-page-list">${items}</ul>
+        </nav>
+      `;
     }
 
-    // Get current per page value
     function getCurrentPerPage() {
       const entriesSelect = document.getElementById('entriesPerPage');
       return entriesSelect ? entriesSelect.value : 10;
     }
 
-    // Update statistics cards
     function updateStatistics(stats) {
-      // Update statistics if needed
-      console.log('Statistics updated:', stats);
+      if (!stats) return;
+      const monthlyEl = document.getElementById('monthlyPaymentsValue');
+      const totalTxEl = document.getElementById('totalTransactionsValue');
+      if (monthlyEl && stats.monthlyPayments !== undefined) {
+        monthlyEl.textContent = `Rp ${formatNumber(stats.monthlyPayments || 0)}`;
+      }
+      if (totalTxEl && stats.totalTransactions !== undefined) {
+        totalTxEl.textContent = formatNumber(stats.totalTransactions || 0);
+      }
     }
 
-    // Helper function to format numbers
     function formatNumber(number) {
-      return new Intl.NumberFormat('id-ID').format(number);
+      const num = Number(number || 0);
+      return new Intl.NumberFormat('id-ID').format(Number.isFinite(num) ? Math.round(num) : 0);
     }
 
-    // Helper function to format date and time
     function formatDateTime(tanggalBayar, createdAt) {
-      if (!tanggalBayar || !createdAt) return '';
-
+      if (!tanggalBayar || !createdAt) return '-';
       const date = new Date(tanggalBayar + ' ' + new Date(createdAt).toTimeString().split(' ')[0]);
+      if (Number.isNaN(date.getTime())) return '-';
       return date.toLocaleDateString('id-ID', {
         day: '2-digit',
         month: '2-digit',
@@ -1625,414 +2548,323 @@
       });
     }
 
-    // Helper function to get status badge
     function getStatusBadge(status) {
-      if (!status) return '<span class="status-badge bg-secondary bg-opacity-10 text-secondary">N/A</span>';
-
+      if (!status) return '<span class="dp-badge dp-badge--neutral">N/A</span>';
+      const name = escapeHtml(status.nama_status || 'N/A');
       if (status.nama_status === 'Sudah Bayar') {
-        return `
-                                    <span class="status-badge bg-success bg-opacity-10 text-success">
-                                        <i class="bx bx-check-circle"></i>
-                                        ${status.nama_status}
-                                    </span>
-                                `;
-      } else {
-        return `
-                                    <span class="status-badge bg-secondary bg-opacity-10 text-secondary">
-                                        <i class="bx bx-time-five"></i>
-                                        ${status.nama_status}
-                                    </span>
-                                `;
+        return `<span class="dp-badge dp-badge--success"><i class="bx bx-check-circle" aria-hidden="true"></i>${name}</span>`;
       }
+      return `<span class="dp-badge dp-badge--neutral"><i class="bx bx-time-five" aria-hidden="true"></i>${name}</span>`;
     }
 
-    // Helper function to get user badge
-    function getUserBadge(user) {
-      if (user) {
-        return `
-                                    <span class="status-badge bg-danger bg-opacity-10 text-danger fw-bold">
-                                        ${user.name}
-                                    </span>
-                                `;
-      } else {
-        return `
-                                    <span class="status-badge bg-info bg-opacity-10 text-primary fw-bold">Tripay</span>
-                                `;
-      }
-    }
-
-    // Helper function to get action buttons - FIXED: Added notification button
     function getActionButtons(payment) {
-      // Cek apakah customer sudah di-soft delete
       const isCustomerDeleted = payment.invoice?.customer?.deleted_at !== null &&
         payment.invoice?.customer?.deleted_at !== undefined;
-
-      // Jika customer deleted, tampilkan pesan
       if (isCustomerDeleted) {
-        return `
-                                    <div class="d-flex justify-content-center">
-                                        <span class="text-center fw-bold">-</span>
-                                    </div>
-                                `;
+        return '<span class="dp-subtext fw-semibold">-</span>';
       }
 
-      // Jika customer tidak deleted, lanjutkan dengan logic biasa
-      if (payment.status_id == 8) {
+      const custName = escapeHtml(payment.invoice?.customer?.nama_customer || 'N/A');
+      const id = Number(payment.id);
+      const formattedDate = escapeHtml(formatDateTime(payment.tanggal_bayar, payment.created_at));
+      const amountFmt = escapeHtml(formatNumber(payment.jumlah_bayar || 0));
+      const metode = escapeHtml(payment.metode_bayar || '-');
+
+      if (Number(payment.status_id) === 8) {
         return `
-                                    <div class="d-flex justify-content-center gap-2">
-                                        <a class="btn btn-outline-warning btn-sm text-warning"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#editModal${payment.id}">
-                                            <i class="bx bx-pencil"></i>
-                                        </a>
-                                        <a href="/kirim-ulang/${payment.id}"
-                                        class="btn btn-outline-danger btn-sm text-danger"
-                                        data-bs-toggle="tooltip"
-                                        data-bs-placement="bottom"
-                                        title="Kirim Notifikasi Pembayaran Berhasil">
-                                            <i class="bx bx-message"></i>
-                                        </a>
-                                    </div>
-                                `;
-      } else {
-        return `
-                                    <button class="btn btn-outline-warning btn-sm text-warning" disabled>
-                                        <i class="bx bx-pencil"></i>
-                                    </button>
-                                `;
+          <div class="dp-action-group">
+            <button type="button" class="dp-icon-btn dp-icon-btn--edit" data-bs-toggle="modal"
+              data-bs-target="#editModal${id}" title="Edit Pembayaran" aria-label="Edit pembayaran ${custName}">
+              <i class="bx bx-pencil" aria-hidden="true"></i>
+            </button>
+            <a href="/kirim-ulang/${id}" class="dp-icon-btn dp-icon-btn--wa"
+              data-bs-toggle="tooltip" data-bs-placement="bottom" title="Kirim Notifikasi Pembayaran Berhasil"
+              aria-label="Kirim notifikasi ulang ${custName}">
+              <i class="bx bx-message" aria-hidden="true"></i>
+            </a>
+            <button type="button" class="dp-icon-btn dp-icon-btn--delete btn-delete-payment"
+              data-url="/hapus/transaksi/${id}"
+              data-customer="${custName}"
+              data-amount="${amountFmt}"
+              data-metode="${metode}"
+              data-tanggal="${formattedDate}"
+              data-bs-toggle="tooltip" data-bs-placement="bottom" title="Hapus Pembayaran"
+              aria-label="Hapus pembayaran ${custName}">
+              <i class="bx bx-trash" aria-hidden="true"></i>
+            </button>
+          </div>
+        `;
       }
+
+      return `
+        <div class="dp-action-group">
+          <button type="button" class="dp-icon-btn dp-icon-btn--edit" disabled title="Edit dinonaktifkan">
+            <i class="bx bx-pencil" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="dp-icon-btn dp-icon-btn--delete btn-delete-payment"
+            data-url="/hapus/transaksi/${id}"
+            data-customer="${custName}"
+            data-amount="${amountFmt}"
+            data-metode="${metode}"
+            data-tanggal="${formattedDate}"
+            data-bs-toggle="tooltip" data-bs-placement="bottom" title="Hapus Pembayaran"
+            aria-label="Hapus pembayaran ${custName}">
+            <i class="bx bx-trash" aria-hidden="true"></i>
+          </button>
+        </div>
+      `;
     }
 
-    // Refresh data
     function refreshData() {
       if (isLoading) return;
-
       showLoading();
 
-      // Get current filters
       const formData = new FormData(document.getElementById('filterForm'));
       const params = new URLSearchParams();
 
-      for (let [key, value] of formData.entries()) {
-        if (value.trim() !== '') {
+      for (const [key, value] of formData.entries()) {
+        if (String(value).trim() !== '') {
           params.append(key, value);
         }
       }
 
-      // Reload with current filters
       window.location.href = `{{ route('pembayaran') }}?${params.toString()}`;
     }
 
-    // View payment details
-    function viewPayment(paymentId) {
-      // You can implement modal or redirect to detail page
-      showNotification('Fitur detail pembayaran akan segera tersedia', 'info');
-    }
-
-    // View payment proof
-    function viewProof(paymentId) {
-      // You can implement modal to show payment proof
-      showNotification('Fitur lihat bukti pembayaran akan segera tersedia', 'info');
-    }
-
-    // Show loading overlay
     function showLoading() {
       isLoading = true;
-      document.getElementById('loadingOverlay').classList.remove('d-none');
+      document.getElementById('loadingOverlay')?.classList.remove('d-none');
     }
 
-    // Hide loading overlay
     function hideLoading() {
       isLoading = false;
-      document.getElementById('loadingOverlay').classList.add('d-none');
+      document.getElementById('loadingOverlay')?.classList.add('d-none');
     }
 
-    // Show notification
     function showNotification(message, type = 'info') {
-      // Create notification element
-      const notification = document.createElement('div');
-      notification.className = `position-fixed top-0 end-0 p-3`;
-      notification.style.zIndex = '9999';
-      notification.style.marginTop = '20px';
-      notification.style.marginRight = '20px';
+      const container = document.getElementById('dpToastContainer');
+      if (!container) return;
+      const variant = type === 'error' ? 'error' : (type === 'success' ? 'success' : 'info');
+      const icon = variant === 'error'
+        ? 'bx-error-circle text-danger'
+        : (variant === 'success' ? 'bx-check-circle text-success' : 'bx-info-circle text-primary');
 
-      const alertClass = type === 'error' ? 'alert-danger' :
-        type === 'success' ? 'alert-success' : 'alert-primary';
+      const toast = document.createElement('div');
+      toast.className = `dp-toast dp-toast--${variant}`;
+      toast.setAttribute('role', variant === 'error' ? 'alert' : 'status');
+      toast.innerHTML = `<i class="bx ${icon} fs-5" aria-hidden="true"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
 
-      notification.innerHTML = `
-                                <div class="alert ${alertClass} alert-dismissible fade show" role="alert">
-                                    <i class="bx ${type === 'error' ? 'bx-error' :
-          type === 'success' ? 'bx-check' :
-            'bx-info-circle'
-        } me-2"></i>
-                                    ${message}
-                                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                                </div>
-                            `;
-
-      document.body.appendChild(notification);
-
-      // Auto remove after 5 seconds
-      setTimeout(() => {
-        if (notification.parentElement) {
-          notification.remove();
-        }
-      }, 5000);
+      window.setTimeout(() => {
+        toast.remove();
+      }, 4500);
     }
 
-    // Handle pagination clicks - Updated to use AJAX
-    document.addEventListener('click', function (e) {
-      // Handle old pagination (Laravel generated)
-      if (e.target.closest('.ajax-pagination-old')) {
-        e.preventDefault();
-        const link = e.target.closest('.ajax-pagination-old');
-        const page = link.getAttribute('data-page');
-
-        // Use AJAX pagination with current per_page setting
-        loadDataWithAjax(getCurrentPerPage(), page);
-      }
-
-      // Handle new pagination (AJAX generated) - already handled in updatePaginationWithAjax
-      // This is for fallback compatibility
-      if (e.target.closest('.pagination a:not(.ajax-pagination):not(.ajax-pagination-old)')) {
-        e.preventDefault();
-        const link = e.target.closest('.pagination a');
-        const url = new URL(link.href);
-        const page = url.searchParams.get('page') || 1;
-
-        // Use AJAX pagination with current per_page setting
-        loadDataWithAjax(getCurrentPerPage(), page);
-      }
-    });
-  </script>
-
-  <script>
-    // Fungsi format rupiah
-    function formatRupiah(angka, prefix = "Rp ") {
-      let number_string = angka.replace(/[^,\d]/g, '').toString(),
-        split = number_string.split(','),
-        sisa = split[0].length % 3,
-        rupiah = split[0].substr(0, sisa),
-        ribuan = split[0].substr(sisa).match(/\d{3}/gi);
+    function formatRupiah(angka, prefix = 'Rp ') {
+      const numberString = String(angka || '').replace(/[^,\d]/g, '');
+      const split = numberString.split(',');
+      const sisa = split[0].length % 3;
+      let rupiah = split[0].substr(0, sisa);
+      const ribuan = split[0].substr(sisa).match(/\d{3}/gi);
 
       if (ribuan) {
-        let separator = sisa ? '.' : '';
+        const separator = sisa ? '.' : '';
         rupiah += separator + ribuan.join('.');
       }
 
-      rupiah = split[1] != undefined ? rupiah + ',' + split[1] : rupiah;
+      rupiah = split[1] !== undefined ? rupiah + ',' + split[1] : rupiah;
       return prefix + rupiah;
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
-      // Loop semua input jumlah
-      document.querySelectorAll('[id^="jumlah"]').forEach(function (jumlahInput) {
-        let id = jumlahInput.id.replace('jumlah', '');
-        let jumlahRaw = document.getElementById('jumlahRaw' + id);
+    function bindJumlahRupiahInputs() {
+      document.querySelectorAll('[id^="jumlah"]').forEach((jumlahInput) => {
+        if (jumlahInput.id.startsWith('jumlahRaw')) return;
+        const id = jumlahInput.id.replace('jumlah', '');
+        const jumlahRaw = document.getElementById('jumlahRaw' + id);
         if (!jumlahRaw) return;
 
-        // Inisialisasi nilai awal
-        let initialValue = jumlahRaw.value || '0';
+        const initialValue = jumlahRaw.value || '0';
         jumlahInput.value = formatRupiah(initialValue);
         jumlahRaw.value = initialValue;
 
-        // Event listener saat mengetik
-        jumlahInput.addEventListener('input', function () {
-          let value = this.value.replace(/\D/g, '');
-          jumlahRaw.value = value;
-          this.value = formatRupiah(value);
-        });
-      });
-
-      // SweetAlert konfirmasi sebelum submit form
-      document.querySelectorAll('form.editPembayaranForm').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-          e.preventDefault(); // cegah submit default
-
-          Swal.fire({
-            title: 'Apakah kamu yakin?',
-            text: "Data pembayaran akan diperbarui!",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#3085d6',
-            cancelButtonColor: '#d33',
-            confirmButtonText: 'Ya, update sekarang!',
-            topLayer: true
-          }).then((result) => {
-            if (result.isConfirmed) {
-              form.submit();
-            }
+        if (!jumlahInput.dataset.boundRupiah) {
+          jumlahInput.dataset.boundRupiah = '1';
+          jumlahInput.addEventListener('input', function () {
+            const value = this.value.replace(/\D/g, '');
+            jumlahRaw.value = value;
+            this.value = formatRupiah(value);
           });
-        });
+        }
       });
+    }
 
-      // SweetAlert flash message
-      @if (session('success'))
+    // Delegated handlers for collapse rows, pagination, edit submit confirmation, and delete confirmation
+    document.addEventListener('click', function (e) {
+      const toggleBtn = e.target.closest('.js-toggle-payment');
+      if (toggleBtn) {
+        const targetId = toggleBtn.getAttribute('aria-controls');
+        const detailRow = targetId ? document.getElementById(targetId) : null;
+        if (detailRow) {
+          const willExpand = detailRow.hidden;
+          detailRow.hidden = !willExpand;
+          toggleBtn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+          toggleBtn.setAttribute('title', willExpand ? 'Tutup rincian pembayaran' : 'Lihat rincian pembayaran');
+        }
+        return;
+      }
+
+      const ajaxPageOld = e.target.closest('.ajax-pagination-old');
+      if (ajaxPageOld) {
+        e.preventDefault();
+        const page = ajaxPageOld.getAttribute('data-page');
+        if (page) loadDataWithAjax(getCurrentPerPage(), page);
+        return;
+      }
+
+      const ajaxPageNew = e.target.closest('.ajax-pagination');
+      if (ajaxPageNew) {
+        e.preventDefault();
+        const page = ajaxPageNew.getAttribute('data-page');
+        if (page) loadDataWithAjax(getCurrentPerPage(), page);
+        return;
+      }
+
+      const deleteBtn = e.target.closest('.btn-delete-payment');
+      if (deleteBtn) {
+        e.preventDefault();
+        const deleteUrl = deleteBtn.getAttribute('data-url');
+        const customerName = escapeHtml(deleteBtn.getAttribute('data-customer') || 'N/A');
+        const amount = escapeHtml(deleteBtn.getAttribute('data-amount') || '0');
+        const metode = escapeHtml(deleteBtn.getAttribute('data-metode') || '-');
+        const tanggal = escapeHtml(deleteBtn.getAttribute('data-tanggal') || '-');
+
         Swal.fire({
-          title: "Sukses!",
-          text: "{{ session('success') }}",
-          icon: "success",
-          timer: 2000,
-          showConfirmButton: false,
-          topLayer: true
+          html: `
+            <div class="dp-swal-head">
+              <span class="dp-swal-icon dp-swal-icon--danger" aria-hidden="true">
+                <i class="bx bx-trash"></i>
+              </span>
+              <div>
+                <h3 class="dp-swal-title">Hapus Data Pembayaran?</h3>
+                <p class="dp-swal-sub">Tindakan ini menghapus pencatatan transaksi dari daftar pembayaran.</p>
+              </div>
+            </div>
+            <div class="dp-swal-body">
+              <div class="dp-warn-note">
+                <i class="bx bx-error-circle fs-5 flex-shrink-0" aria-hidden="true"></i>
+                <span>Tindakan ini tidak dapat dibatalkan. Pastikan data sudah diperiksa dengan benar.</span>
+              </div>
+              <dl class="dp-confirm-ledger dp-tabular">
+                <div class="dp-confirm-row">
+                  <dt>Customer</dt>
+                  <dd>${customerName}</dd>
+                </div>
+                <div class="dp-confirm-row">
+                  <dt>Jumlah</dt>
+                  <dd>Rp ${amount}</dd>
+                </div>
+                <div class="dp-confirm-row">
+                  <dt>Metode</dt>
+                  <dd>${metode}</dd>
+                </div>
+                <div class="dp-confirm-row">
+                  <dt>Tanggal</dt>
+                  <dd>${tanggal}</dd>
+                </div>
+              </dl>
+            </div>
+          `,
+          showCancelButton: true,
+          reverseButtons: true,
+          buttonsStyling: false,
+          confirmButtonText: '<i class="bx bx-trash me-1" aria-hidden="true"></i>Ya, Hapus Sekarang',
+          cancelButtonText: 'Batal',
+          topLayer: true,
+          customClass: {
+            popup: 'dp-swal-popup',
+            htmlContainer: 'dp-swal-html',
+            actions: 'dp-swal-actions',
+            confirmButton: 'dp-btn dp-btn--danger',
+            cancelButton: 'dp-btn dp-btn--secondary',
+          }
+        }).then((result) => {
+          if (result.isConfirmed && deleteUrl) {
+            showLoading();
+            window.location.href = deleteUrl;
+          }
         });
-      @elseif (session('error'))
-        Swal.fire({
-          title: "Gagal!",
-          text: "{{ session('error') }}",
-          icon: "error",
-          timer: 3000,
-          showConfirmButton: false,
-          topLayer: true
-        });
-      @endif
-                            });
-
-    // SweetAlert for delete confirmation
-    document.addEventListener('DOMContentLoaded', function () {
-      document.querySelectorAll('.btn-delete-payment').forEach(function (button) {
-        button.addEventListener('click', function (e) {
-          e.preventDefault();
-          const deleteUrl = this.getAttribute('data-url');
-          const customerName = this.getAttribute('data-customer');
-          const amount = this.getAttribute('data-amount');
-          const metode = this.getAttribute('data-metode');
-          const tanggal = this.getAttribute('data-tanggal');
-
-          Swal.fire({
-            title: 'Hapus Pembayaran?',
-            html: `
-                                                <div class="delete-warning-message">
-                                                    <i class="bx bx-exclamation-circle"></i>
-                                                    <span>Tindakan ini tidak dapat dibatalkan. Pastikan data sudah benar sebelum menghapus.</span>
-                                                </div>
-                                                <div class="delete-detail-box">
-                                                    <div class="delete-detail-item">
-                                                        <div class="delete-detail-label">
-                                                            <i class="bx bx-user"></i>
-                                                            <span>Customer</span>
-                                                        </div>
-                                                        <div class="delete-detail-value">${customerName}</div>
-                                                    </div>
-                                                    <div class="delete-detail-item">
-                                                        <div class="delete-detail-label">
-                                                            <i class="bx bx-money"></i>
-                                                            <span>Jumlah</span>
-                                                        </div>
-                                                        <div class="delete-detail-value amount">Rp ${amount}</div>
-                                                    </div>
-                                                    <div class="delete-detail-item">
-                                                        <div class="delete-detail-label">
-                                                            <i class="bx bx-credit-card"></i>
-                                                            <span>Metode</span>
-                                                        </div>
-                                                        <div class="delete-detail-value">
-                                                            <span class="delete-detail-value method">${metode}</span>
-                                                        </div>
-                                                    </div>
-                                                    <div class="delete-detail-item">
-                                                        <div class="delete-detail-label">
-                                                            <i class="bx bx-calendar"></i>
-                                                            <span>Tanggal</span>
-                                                        </div>
-                                                        <div class="delete-detail-value">${tanggal}</div>
-                                                    </div>
-                                                </div>
-                                            `,
-            icon: 'warning',
-            customClass: {
-              container: 'swal-delete-confirmation',
-              popup: 'swal-delete-confirmation',
-              title: 'swal-delete-title',
-              htmlContainer: 'swal-delete-html'
-            },
-            showCancelButton: true,
-            confirmButtonColor: '#f56565',
-            cancelButtonColor: '#cbd5e0',
-            confirmButtonText: '<i class="bx bx-trash me-2"></i>Ya, Hapus Sekarang',
-            cancelButtonText: '<i class="bx bx-x me-2"></i>Batal',
-            buttonsStyling: false,
-            didOpen: (modal) => {
-              // Add custom button classes after modal opens
-              const confirmBtn = modal.querySelector('.swal2-confirm');
-              const cancelBtn = modal.querySelector('.swal2-cancel');
-              if (confirmBtn) {
-                confirmBtn.innerHTML = '<i class="bx bx-trash me-2"></i>Ya, Hapus Sekarang';
-              }
-              if (cancelBtn) {
-                cancelBtn.innerHTML = '<i class="bx bx-x me-2"></i>Batal';
-              }
-            }
-          }).then((result) => {
-            if (result.isConfirmed) {
-              // Show success animation
-              Swal.fire({
-                title: 'Sedang Menghapus...',
-                html: '<div class="spinner"></div>',
-                icon: 'info',
-                allowOutsideClick: false,
-                didOpen: (modal) => {
-                  // Redirect after 1 second
-                  setTimeout(() => {
-                    window.location.href = deleteUrl;
-                  }, 800);
-                }
-              });
-            }
-          });
-        });
-      });
+      }
     });
-  </script>
 
-  <script>
+    document.addEventListener('submit', function (e) {
+      const editForm = e.target.closest('form.editPembayaranForm');
+      if (editForm) {
+        e.preventDefault();
+        Swal.fire({
+          html: `
+            <div class="dp-swal-head">
+              <span class="dp-swal-icon dp-swal-icon--warn" aria-hidden="true">
+                <i class="bx bx-edit-alt"></i>
+              </span>
+              <div>
+                <h3 class="dp-swal-title">Konfirmasi Request Edit</h3>
+                <p class="dp-swal-sub">Pengajuan perubahan data pembayaran akan dikirim untuk diproses.</p>
+              </div>
+            </div>
+          `,
+          showCancelButton: true,
+          reverseButtons: true,
+          buttonsStyling: false,
+          confirmButtonText: '<i class="bx bx-check-circle me-1" aria-hidden="true"></i>Ya, Update Sekarang',
+          cancelButtonText: 'Batal',
+          topLayer: true,
+          customClass: {
+            popup: 'dp-swal-popup',
+            htmlContainer: 'dp-swal-html',
+            actions: 'dp-swal-actions',
+            confirmButton: 'dp-btn dp-btn--primary',
+            cancelButton: 'dp-btn dp-btn--secondary',
+          }
+        }).then((result) => {
+          if (result.isConfirmed) {
+            editForm.submit();
+          }
+        });
+      }
+    });
+
     function showExportModal() {
-      const modal = new bootstrap.Modal(document.getElementById('exportModal'));
+      const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('exportModal'));
       modal.show();
     }
 
     function exportData(filter) {
-      // Ambil nilai dari filter form
       const monthFilter = document.getElementById('monthFilter');
       const currentMonth = monthFilter ? monthFilter.value : '';
       const currentYear = new Date().getFullYear();
-
-      // Ambil nilai tahun dari filter tahun jika ada
       const yearFilter = document.getElementById('yearFilter');
       const selectedYear = yearFilter ? yearFilter.value : currentYear;
 
-      // Buat URL dengan parameter bulan dan tahun
       const url = new URL(`{{ route('pembayaran.export', '') }}/${filter}`);
-      if (currentMonth) {
-        url.searchParams.append('month', currentMonth);
-      }
+      if (currentMonth) url.searchParams.append('month', currentMonth);
       url.searchParams.append('year', selectedYear);
 
-      // Tambahkan parameter filter lainnya untuk konsistensi
-      const searchValue = document.getElementById('searchInput').value;
-      if (searchValue) {
-        url.searchParams.append('search', searchValue);
-      }
+      const searchValue = document.getElementById('searchInput')?.value;
+      if (searchValue) url.searchParams.append('search', searchValue);
 
       const metodeFilter = document.getElementById('metodeFilter');
-      if (metodeFilter && metodeFilter.value) {
-        url.searchParams.append('metode', metodeFilter.value);
-      }
+      if (metodeFilter && metodeFilter.value) url.searchParams.append('metode', metodeFilter.value);
 
       const agenFilter = document.getElementById('agen_id');
-      if (agenFilter && agenFilter.value) {
-        url.searchParams.append('agen_id', agenFilter.value);
-      }
+      if (agenFilter && agenFilter.value) url.searchParams.append('agen_id', agenFilter.value);
 
-      // Show loading notification
       showNotification('Mempersiapkan export data...', 'info');
-
       window.location.href = url.toString();
     }
 
     function exportCustomRange() {
-      const startDate = document.getElementById('exportStartDate').value;
-      const endDate = document.getElementById('exportEndDate').value;
+      const startDate = document.getElementById('exportStartDate')?.value;
+      const endDate = document.getElementById('exportEndDate')?.value;
 
       if (!startDate || !endDate) {
         showNotification('Silakan pilih rentang tanggal', 'error');
@@ -2044,47 +2876,31 @@
         return;
       }
 
-      // Ambil nilai dari filter form
       const monthFilter = document.getElementById('monthFilter');
       const currentMonth = monthFilter ? monthFilter.value : '';
-
       const yearFilter = document.getElementById('yearFilter');
       const selectedYear = yearFilter ? yearFilter.value : new Date().getFullYear();
 
       const url = new URL(`{{ route('pembayaran.export', 'custom') }}`);
       url.searchParams.append('start_date', startDate);
       url.searchParams.append('end_date', endDate);
-
-      // Tambahkan parameter bulan dan tahun untuk konsistensi
-      if (currentMonth) {
-        url.searchParams.append('month', currentMonth);
-      }
+      if (currentMonth) url.searchParams.append('month', currentMonth);
       url.searchParams.append('year', selectedYear);
 
-      // Tambahkan parameter filter lainnya untuk konsistensi
-      const searchValue = document.getElementById('searchInput').value;
-      if (searchValue) {
-        url.searchParams.append('search', searchValue);
-      }
+      const searchValue = document.getElementById('searchInput')?.value;
+      if (searchValue) url.searchParams.append('search', searchValue);
 
       const metodeFilter = document.getElementById('metodeFilter');
-      if (metodeFilter && metodeFilter.value) {
-        url.searchParams.append('metode', metodeFilter.value);
-      }
+      if (metodeFilter && metodeFilter.value) url.searchParams.append('metode', metodeFilter.value);
 
       const agenFilter = document.getElementById('agen_id');
-      if (agenFilter && agenFilter.value) {
-        url.searchParams.append('agen_id', agenFilter.value);
-      }
+      if (agenFilter && agenFilter.value) url.searchParams.append('agen_id', agenFilter.value);
 
-      // Show loading notification
       showNotification('Mempersiapkan export data custom range...', 'info');
-
       window.location.href = url.toString();
 
-      // Tutup modal
       const modal = bootstrap.Modal.getInstance(document.getElementById('exportModal'));
-      modal.hide();
+      if (modal) modal.hide();
     }
   </script>
 @endsection

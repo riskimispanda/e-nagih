@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Facades\Http;
 use App\Models\Pembayaran;
 use App\Models\Invoice;
+use App\Models\InvoiceBundle;
 use App\Models\Customer;
 use App\Models\Kas;
 use Illuminate\Support\Facades\Log;
@@ -359,20 +360,26 @@ class TripayServices
       'phone' => $invoice->customer->no_hp ?? $invoice->customer->no_telp ?? '08123456789',
     ];
 
-    // Jika Ada Saldo
-    $tagihan = $invoice->tagihan;
+    // Jika Ada Saldo & Diskon
+    $tagihan = (float) $invoice->tagihan;
+    $diskonPersen = (float) ($invoice->diskon_persen ?? 0);
+    $diskonNominal = (float) ($invoice->diskon_nominal ?? 0);
+    $tagihanSetelahDiskon = max($tagihan - $diskonNominal, 0);
     $tambahan = $invoice->tambahan ?? 0;
     $saldo = $invoice->saldo ?? 0;
     $tunggakan = $invoice->tunggakan ?? 0;
 
     $items = [];
 
-    // Item utama
+    // Item utama (pakai nominal setelah diskon agar sum(order_items) tetap sama dengan amount Tripay)
+    $diskonLabel = $diskonNominal > 0
+      ? ' (Diskon ' . rtrim(rtrim(number_format($diskonPersen, 2, '.', ''), '0'), '.') . '%)'
+      : '';
     $items[] = [
-      'name' => 'Tagihan Internet - ' . date('F Y'),
-      'price' => $tagihan,
+      'name' => 'Tagihan Internet - ' . date('F Y') . $diskonLabel,
+      'price' => $tagihanSetelahDiskon,
       'quantity' => 1,
-      'subtotal' => $tagihan,
+      'subtotal' => $tagihanSetelahDiskon,
     ];
 
     // Tambahan jika ada
@@ -460,6 +467,114 @@ class TripayServices
     return $decoded;
   }
 
+  /**
+   * Membuat transaksi Tripay gabungan (InvoiceBundle) untuk beberapa invoice sekaligus.
+   */
+  public function createBundleTransaction(
+    InvoiceBundle $bundle,
+    \Illuminate\Support\Collection $unpaidInvoices,
+    string $method
+  ): array {
+    $apiKey = config('tripay.api_key');
+    $privateKey = config('tripay.private_key');
+    $merchantCode = config('tripay.merchant_code');
+    $baseUrl = rtrim((string) config('tripay.base_url'), '/');
+
+    $bundle->loadMissing('customer');
+    $customerModel = $bundle->customer;
+
+    $merchantRef = trim((string) ($bundle->merchant_ref ?? ''));
+    if ($merchantRef === '') {
+      $merchantRef = 'BND-' . $bundle->id . '-' . $bundle->customer_id;
+      $bundle->merchant_ref = $merchantRef;
+      $bundle->save();
+    }
+
+    $items = [];
+    foreach ($unpaidInvoices as $inv) {
+      $net = (int) round((float) $inv->net_tagihan);
+      if ($net <= 0) {
+        continue;
+      }
+
+      $periode = $inv->jatuh_tempo
+        ? Carbon::parse($inv->jatuh_tempo)->locale('id')->isoFormat('MMMM YYYY')
+        : ('#' . $inv->id);
+      $diskonPersen = (float) ($inv->diskon_persen ?? 0);
+      $diskonNominal = (float) ($inv->diskon_nominal ?? 0);
+      $diskonLabel = $diskonNominal > 0
+        ? ' (Diskon ' . rtrim(rtrim(number_format($diskonPersen, 2, '.', ''), '0'), '.') . '%)'
+        : '';
+
+      $items[] = [
+        'name' => 'Tagihan Internet - ' . $periode . ' (#' . $inv->id . ')' . $diskonLabel,
+        'price' => $net,
+        'quantity' => 1,
+        'subtotal' => $net,
+      ];
+    }
+
+    $totalAmount = (int) array_sum(array_column($items, 'subtotal'));
+    if ($totalAmount <= 0 || empty($items)) {
+      return [
+        'success' => false,
+        'message' => 'Total tagihan gabungan adalah Rp 0 dan tidak memerlukan transaksi Tripay.',
+      ];
+    }
+
+    $signature = hash_hmac('sha256', $merchantCode . $merchantRef . $totalAmount, $privateKey);
+
+    $payload = [
+      'method' => $method,
+      'merchant_ref' => $merchantRef,
+      'amount' => $totalAmount,
+      'customer_name' => $customerModel->nama_customer ?? 'Pelanggan',
+      'customer_email' => $customerModel->email ?? 'customer@example.com',
+      'customer_phone' => $customerModel->no_hp ?? $customerModel->no_telp ?? '08123456789',
+      'order_items' => $items,
+      'callback_url' => url('/payment/callback'),
+      'return_url' => url('/payment/bundle/' . $bundle->token),
+      'expired_time' => time() + (24 * 60 * 60),
+      'signature' => $signature,
+    ];
+
+    Log::info('Tripay bundle transaction payload', [
+      'bundle_id' => $bundle->id,
+      'merchant_ref' => $merchantRef,
+      'amount' => $totalAmount,
+      'items_count' => count($items),
+    ]);
+
+    $result = $this->httpRequest($baseUrl . '/transaction/create', [
+      CURLOPT_POST => true,
+      CURLOPT_POSTFIELDS => http_build_query($payload),
+    ]);
+
+    if ($result['errno']) {
+      $message = $result['error'] . ' (errno ' . $result['errno'] . ')';
+      Log::error('Error creating Tripay bundle transaction', [
+        'bundle_id' => $bundle->id,
+        'errno' => $result['errno'],
+        'error' => $result['error'],
+        'http_code' => $result['httpCode'],
+      ]);
+      return ['success' => false, 'message' => $message];
+    }
+
+    $decoded = json_decode($result['body'], true);
+
+    if ($decoded['success'] ?? false) {
+      $bundle->update([
+        'reference' => $decoded['data']['reference'] ?? null,
+        'merchant_ref' => $merchantRef,
+        'metode_bayar' => $method,
+        'total_amount' => $totalAmount,
+      ]);
+    }
+
+    return is_array($decoded) ? $decoded : ['success' => false, 'message' => 'Respons Tripay tidak valid.'];
+  }
+
 
   public static function replayPayment(array $data)
   {
@@ -513,7 +628,14 @@ class TripayServices
           }
         }
 
-        $totalBayar = $invoice->tagihan + $invoice->tambahan + $invoice->tunggakan;
+        $totalBayar = max(
+          (float) $invoice->tagihan
+          - (float) ($invoice->diskon_nominal ?? 0)
+          + (float) ($invoice->tambahan ?? 0)
+          + (float) ($invoice->tunggakan ?? 0)
+          - (float) ($invoice->saldo ?? 0),
+          0
+        );
 
         // Simpan pembayaran
         $pembayaran = Pembayaran::create([
@@ -573,16 +695,17 @@ class TripayServices
       ->exists();
 
     if (!$sudahAda) {
-      Invoice::create([
+      $nextTagihanPokok = (float) ($customer->paket->harga ?? 0);
+      Invoice::create(array_merge([
         'customer_id' => $invoice->customer_id,
         'paket_id' => $customer->paket_id,
-        'tagihan' => $customer->paket->harga,
+        'tagihan' => $nextTagihanPokok,
         'tambahan' => 0,
         'status_id' => 7,
         'jatuh_tempo' => $bulanDepan->copy()->endOfMonth()->setTime(23, 59, 59),
         'tanggal_blokir' => $bulanDepan->copy()->endOfMonth()->addDays(3),
         'metode_bayar' => $invoice->metode_bayar,
-      ]);
+      ], Invoice::buildDiscountAttributes($customer, $nextTagihanPokok)));
     }
   }
 }

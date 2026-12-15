@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Payment;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Invoice;
+use App\Models\InvoiceBundle;
 use Illuminate\Support\Facades\Response;
 use App\Models\Pembayaran;
 use App\Models\Kas;
 use App\Models\Customer;
 use App\Services\MikrotikServices;
 use App\Services\ChatServices;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -80,6 +82,11 @@ class CallbackController extends Controller
       $merchantRef = (string) ($payload['merchant_ref'] ?? '');  // ID invoice lokal
       $status = strtoupper((string) $payload['status']);
 
+      // Cek terlebih dahulu apakah callback ini milik transaksi gabungan (InvoiceBundle)
+      $bundle = $this->findBundleForCallback($reference, $merchantRef);
+      if ($bundle) {
+        return $this->handleBundleCallback($bundle, $reference, $status, $data);
+      }
 
       // Ambil invoice berdasarkan reference, merchant_ref, atau fallback pola INV-{id}-{customer_id}
       $invoice = null;
@@ -189,7 +196,7 @@ class CallbackController extends Controller
       }
 
       $invoice = $lockedInvoice;
-      $totalBayar = $invoice->tagihan + $invoice->tambahan + $invoice->tunggakan;
+      $totalBayar = $invoice->net_tagihan;
 
       // Metode Bayar
       $metodeBayar = $data->payment_method
@@ -319,9 +326,10 @@ class CallbackController extends Controller
     $merchant = 'INV-' . $invoice->customer_id . '-' . time();
 
     if (!$sudahAda) {
-      $nextInvoice = Invoice::create([
+      $nextTagihanPokok = (float) ($customer->paket->harga ?? 0);
+      $nextInvoice = Invoice::create(array_merge([
         'customer_id' => $invoice->customer_id,
-        'tagihan' => $customer->paket->harga,
+        'tagihan' => $nextTagihanPokok,
         'paket_id' => $customer->paket_id,
         'tambahan' => 0,
         'merchant_ref' => $merchant,
@@ -329,13 +337,240 @@ class CallbackController extends Controller
         'jatuh_tempo' => $bulanDepan->copy()->endOfMonth()->setTime(23, 59, 59),
         'tanggal_blokir' => $invoice->tanggal_blokir,
         'metode_bayar' => $invoice->metode_bayar,
-      ]);
+      ], Invoice::buildDiscountAttributes($customer, $nextTagihanPokok)));
 
       Log::info('Next month invoice created', [
         'invoice_id' => $nextInvoice->id,
         'customer_id' => $customer->id,
         'due_date' => $bulanDepan->copy()->endOfMonth()
       ]);
+    }
+  }
+
+  protected function findBundleForCallback(string $reference, string $merchantRef): ?InvoiceBundle
+  {
+    $bundle = null;
+    if ($reference !== '') {
+      $bundle = InvoiceBundle::where('reference', $reference)->first();
+    }
+    if (!$bundle && $merchantRef !== '') {
+      $bundle = InvoiceBundle::where('merchant_ref', $merchantRef)->first();
+    }
+    if (!$bundle && $merchantRef !== '' && preg_match('/^BND-(\d+)-(\d+)$/i', $merchantRef, $matches)) {
+      $bundle = InvoiceBundle::where('id', (int) $matches[1])
+        ->where('customer_id', (int) $matches[2])
+        ->first();
+    }
+
+    return $bundle;
+  }
+
+  protected function handleBundleCallback(InvoiceBundle $bundle, string $reference, string $status, array $data)
+  {
+    if ($bundle->status === 'paid') {
+      Log::info('InvoiceBundle already processed', ['reference' => $reference, 'bundle_id' => $bundle->id]);
+      return Response::json(['success' => true, 'message' => 'Already processed']);
+    }
+
+    switch ($status) {
+      case 'PAID':
+        $processed = $this->handleBundlePaid($bundle, (object) $data);
+        Log::info(
+          $processed ? 'InvoiceBundle marked as paid' : 'InvoiceBundle already processed under lock',
+          ['reference' => $reference, 'bundle_id' => $bundle->id]
+        );
+        break;
+
+      case 'EXPIRED':
+        if (empty($bundle->reference) || $bundle->reference === $reference) {
+          $bundle->update(['status' => 'expired']);
+          if ($reference !== '') {
+            Cache::forget('tripay_active_tx_' . md5($reference));
+          }
+        }
+        break;
+
+      case 'FAILED':
+        if (empty($bundle->reference) || $bundle->reference === $reference) {
+          $bundle->update(['status' => 'failed']);
+          if ($reference !== '') {
+            Cache::forget('tripay_active_tx_' . md5($reference));
+          }
+        }
+        break;
+
+      default:
+        return $this->jsonError('Unrecognized payment status');
+    }
+
+    return Response::json([
+      'success' => true,
+      'reference' => $reference,
+    ]);
+  }
+
+  protected function handleBundlePaid(InvoiceBundle $bundle, object $data): bool
+  {
+    try {
+      DB::beginTransaction();
+
+      $lockedBundle = InvoiceBundle::whereKey($bundle->id)->lockForUpdate()->first();
+      if (!$lockedBundle || $lockedBundle->status === 'paid') {
+        DB::commit();
+        return false;
+      }
+
+      $memberIds = $lockedBundle->items()->pluck('invoice_id')->all();
+      $memberInvoices = Invoice::with(['customer', 'paket'])
+        ->whereIn('id', $memberIds)
+        ->orderBy('jatuh_tempo', 'asc')
+        ->lockForUpdate()
+        ->get();
+
+      $paidInvoiceIds = Pembayaran::whereIn('invoice_id', $memberIds)
+        ->pluck('invoice_id')
+        ->map(fn ($id) => (int) $id)
+        ->all();
+
+      $unpaidInvoices = $memberInvoices
+        ->filter(fn (Invoice $inv) => (int) $inv->status_id !== 8 && !in_array((int) $inv->id, $paidInvoiceIds, true))
+        ->values();
+
+      $oldReference = (string) ($lockedBundle->reference ?? '');
+      $newReference = (string) ($data->reference ?? $oldReference);
+      $metodeBayar = $data->payment_method
+        ?? $data->payment_name
+        ?? $lockedBundle->metode_bayar
+        ?? 'By Tripay';
+
+      if ($unpaidInvoices->isEmpty()) {
+        $lockedBundle->update([
+          'status' => 'paid',
+          'reference' => $newReference !== '' ? $newReference : $lockedBundle->reference,
+          'metode_bayar' => $metodeBayar,
+          'paid_at' => $lockedBundle->paid_at ?? now(),
+        ]);
+        DB::commit();
+        return false;
+      }
+
+      $customer = Customer::with('paket')->find($lockedBundle->customer_id);
+      if (!$customer) {
+        throw new Exception('Customer not found');
+      }
+
+      $totalPaid = 0.0;
+      $periodLabels = [];
+      $settledIds = [];
+      $lastPembayaran = null;
+
+      foreach ($unpaidInvoices as $inv) {
+        $invAmount = (float) $inv->net_tagihan;
+        $invPeriode = $inv->jatuh_tempo
+          ? Carbon::parse($inv->jatuh_tempo)->locale('id')->isoFormat('MMMM YYYY')
+          : ('#' . $inv->id);
+
+        $inv->update([
+          'status_id' => 8,
+          'reference' => $newReference !== '' ? $newReference : $inv->reference,
+          'metode_bayar' => $metodeBayar,
+        ]);
+
+        $lastPembayaran = Pembayaran::create([
+          'invoice_id' => $inv->id,
+          'jumlah_bayar' => $invAmount,
+          'tanggal_bayar' => now(),
+          'metode_bayar' => $metodeBayar,
+          'keterangan' => 'Pembayaran Gabungan (' . $lockedBundle->merchant_ref . ') Periode ' . $invPeriode . ' Via ' . $metodeBayar . ' dari: ' . $customer->nama_customer,
+          'status_id' => 8,
+          'tipe_pembayaran' => ((float) ($inv->diskon_nominal ?? 0) > 0) ? Pembayaran::TIPE_DISKON : Pembayaran::TIPE_REGULER,
+          'saldo' => $inv->saldo ?? 0,
+        ]);
+
+        $totalPaid += $invAmount;
+        $periodLabels[] = $invPeriode . ' (#' . $inv->id . ')';
+        $settledIds[] = $inv->id;
+      }
+
+      Kas::create([
+        'tanggal_kas' => now(),
+        'debit' => $totalPaid,
+        'kas_id' => 1,
+        'status_id' => 3,
+        'keterangan' => 'Pembayaran gabungan dari ' . $customer->nama_customer . ' via ' . $metodeBayar . ' [' . implode(', ', $periodLabels) . '] (' . $newReference . ')',
+        'pengeluaran_id' => null,
+      ]);
+
+      if ((int) $customer->status_id === 9) {
+        try {
+          $mikrotik = new MikrotikServices();
+          $client = MikrotikServices::connect($customer->router);
+          $mikrotik->removeActiveConnections($client, $customer->usersecret);
+          $mikrotik->unblokUser($client, $customer->usersecret, $customer->paket->paket_name);
+          $customer->update(['status_id' => 3]);
+        } catch (Exception $e) {
+          Log::error('Failed to unblock customer on bundle paid', [
+            'customer_id' => $customer->id,
+            'error' => $e->getMessage(),
+          ]);
+        }
+      }
+
+      // Hanya buat invoice bulan depan berdasarkan invoice dengan jatuh_tempo paling terbaru
+      $latestInvoice = $memberInvoices->sortByDesc('jatuh_tempo')->first();
+      if ($latestInvoice) {
+        $this->generateNextMonthInvoice($latestInvoice, $customer);
+      }
+
+      $lockedBundle->update([
+        'status' => 'paid',
+        'reference' => $newReference !== '' ? $newReference : $lockedBundle->reference,
+        'metode_bayar' => $metodeBayar,
+        'paid_at' => now(),
+      ]);
+
+      activity('payment')
+        ->performedOn($lockedBundle)
+        ->log('Pembayaran gabungan berhasil diproses untuk ' . $customer->nama_customer . ' sebesar Rp ' . number_format($totalPaid, 0, ',', '.') . ' via ' . $metodeBayar . ' (' . implode(', ', $periodLabels) . ')');
+
+      DB::commit();
+
+      if ($oldReference !== '') {
+        Cache::forget('tripay_active_tx_' . md5($oldReference));
+      }
+      if ($newReference !== '' && $newReference !== $oldReference) {
+        Cache::forget('tripay_active_tx_' . md5($newReference));
+      }
+
+      if ($lastPembayaran) {
+        try {
+          $lastPembayaran->load('invoice.customer');
+          $chat = new ChatServices();
+          $chat->pembayaranBerhasil($customer->no_hp, $lastPembayaran);
+        } catch (Exception $e) {
+          Log::error('Failed to send WhatsApp notification for bundle payment', [
+            'customer_id' => $customer->id,
+            'bundle_id' => $lockedBundle->id,
+            'error' => $e->getMessage(),
+          ]);
+        }
+      }
+
+      Log::info('Bundle payment processed successfully', [
+        'bundle_id' => $lockedBundle->id,
+        'customer_id' => $customer->id,
+        'settled_invoice_ids' => $settledIds,
+        'amount' => $totalPaid,
+      ]);
+
+      return true;
+    } catch (Exception $e) {
+      DB::rollback();
+      Log::error('Bundle payment processing failed', [
+        'bundle_id' => $bundle->id,
+        'error' => $e->getMessage(),
+      ]);
+      throw $e;
     }
   }
 }

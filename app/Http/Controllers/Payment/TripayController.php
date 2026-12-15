@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use App\Services\TripayServices;
 use App\Models\Invoice;
+use App\Models\InvoiceBundle;
 use App\Models\Pembayaran;
 use App\Models\Kas;
 use App\Services\ChatServices;
@@ -110,14 +111,272 @@ class TripayController extends Controller
       }
     }
 
+    $unpaidInvoices = $invoiceAll
+      ->filter(fn ($inv) => (int) $inv->status_id !== 8)
+      ->sortBy('jatuh_tempo')
+      ->values();
+
     return view('/pelanggan/payment/invoice', [
       'invoice' => $invoice,
       'channels' => $filteredChannels,
       'invoiceAll' => $invoiceAll,
+      'unpaidInvoices' => $unpaidInvoices,
       'channels_error' => $tripay->lastError ?: null,
       'activeTransaction' => $activeTransaction,
       'tripayPaidPendingSync' => $tripayPaidPendingSync,
     ]);
+  }
+
+  /**
+   * Menggabungkan seluruh invoice belum dibayar milik pelanggan menjadi 1 tautan pembayaran bundle.
+   */
+  public function createCustomerBundle($id)
+  {
+    $customerId = decrypt($id);
+    $unpaidIds = Invoice::where('customer_id', $customerId)
+      ->where('status_id', '!=', 8)
+      ->orderBy('jatuh_tempo', 'asc')
+      ->pluck('id')
+      ->all();
+
+    if (count($unpaidIds) < 2) {
+      return redirect()->route('payment.show', $id)
+        ->with('info', 'Pelanggan hanya memiliki kurang dari 2 tagihan yang belum dibayar.');
+    }
+
+    $bundle = InvoiceBundle::findOrCreateForInvoices((int) $customerId, $unpaidIds, null);
+
+    return redirect()->route('payment.bundle.show', $bundle->token);
+  }
+
+  /**
+   * Sinkronisasi daftar invoice aktif pada bundle (Opsi A3: abaikan invoice yang sudah dibayar terpisah dan hitung ulang total).
+   *
+   * @return array{unpaidInvoices:\Illuminate\Support\Collection,paidInvoices:\Illuminate\Support\Collection,liveTotal:int,amountChanged:bool}
+   */
+  protected function syncBundleWithLiveInvoices(InvoiceBundle $bundle): array
+  {
+    $bundle->load(['customer', 'items.invoice.paket', 'items.invoice.status']);
+
+    $memberInvoices = $bundle->items
+      ->pluck('invoice')
+      ->filter()
+      ->sortBy('jatuh_tempo')
+      ->values();
+
+    $unpaidInvoices = $memberInvoices
+      ->filter(fn (Invoice $inv) => (int) $inv->status_id !== 8)
+      ->values();
+
+    $paidInvoices = $memberInvoices
+      ->filter(fn (Invoice $inv) => (int) $inv->status_id === 8)
+      ->values();
+
+    if ($unpaidInvoices->isEmpty()) {
+      if ($bundle->status !== 'paid') {
+        $bundle->status = 'paid';
+        $bundle->paid_at = $bundle->paid_at ?? now();
+        $bundle->save();
+      }
+
+      return [
+        'unpaidInvoices' => $unpaidInvoices,
+        'paidInvoices' => $paidInvoices,
+        'liveTotal' => 0,
+        'amountChanged' => false,
+      ];
+    }
+
+    $liveTotal = (int) round($unpaidInvoices->sum(fn (Invoice $inv) => $inv->net_tagihan));
+    $amountChanged = abs((float) $bundle->total_amount - $liveTotal) > 0.01;
+
+    if ($amountChanged) {
+      $oldReference = trim((string) ($bundle->reference ?? ''));
+      $bundle->total_amount = $liveTotal;
+      if ($oldReference !== '') {
+        $bundle->reference = null;
+      }
+      $bundle->save();
+
+      if ($oldReference !== '') {
+        Cache::forget('tripay_active_tx_' . md5($oldReference));
+      }
+    }
+
+    return [
+      'unpaidInvoices' => $unpaidInvoices,
+      'paidInvoices' => $paidInvoices,
+      'liveTotal' => $liveTotal,
+      'amountChanged' => $amountChanged,
+    ];
+  }
+
+  /**
+   * Menampilkan halaman pembayaran gabungan (multi-invoice dalam 1 link).
+   */
+  public function showBundlePaymentPage(string $token)
+  {
+    $bundle = InvoiceBundle::where('token', $token)->firstOrFail();
+    $syncState = $this->syncBundleWithLiveInvoices($bundle);
+    $unpaidInvoices = $syncState['unpaidInvoices'];
+    $paidInvoices = $syncState['paidInvoices'];
+
+    $tripay = app(TripayServices::class);
+    $channels = $tripay->getPaymentChannels();
+    $allowedChannels = [
+      'BRIVA',
+      'BCAVA',
+      'ALFAMART',
+      'INDOMARET',
+      'ALFAMIDI',
+      'OVO',
+      'QRIS',
+      'QRIS2',
+      'DANA',
+      'SHOPEEPAY',
+    ];
+    $filteredChannels = array_filter($channels, function ($channel) use ($allowedChannels) {
+      return in_array($channel['code'], $allowedChannels);
+    });
+
+    $activeTransaction = null;
+    $tripayPaidPendingSync = false;
+    if ($unpaidInvoices->isNotEmpty() && !empty($bundle->reference)) {
+      $resolvedTx = $this->resolveActiveTripayTransactionForReference(
+        $tripay,
+        (string) $bundle->reference,
+        $bundle->metode_bayar,
+        $bundle->merchant_ref,
+        (int) $bundle->id,
+        true
+      );
+      if ($resolvedTx) {
+        if (($resolvedTx['status'] ?? '') === 'PAID') {
+          $tripayPaidPendingSync = true;
+        } elseif (($resolvedTx['status'] ?? '') === 'UNPAID') {
+          $activeTransaction = $resolvedTx;
+        }
+      }
+    }
+
+    return view('pelanggan.payment.bundle', [
+      'bundle' => $bundle,
+      'customer' => $bundle->customer,
+      'unpaidInvoices' => $unpaidInvoices,
+      'paidInvoices' => $paidInvoices,
+      'liveTotal' => $syncState['liveTotal'],
+      'channels' => $filteredChannels,
+      'channels_error' => $tripay->lastError ?: null,
+      'activeTransaction' => $activeTransaction,
+      'tripayPaidPendingSync' => $tripayPaidPendingSync,
+    ]);
+  }
+
+  /**
+   * Memproses checkout Tripay untuk pembayaran gabungan (bundle) dengan proteksi idempotensi lock & reuse VA aktif.
+   */
+  public function processBundlePayment(Request $request, string $token)
+  {
+    $request->validate([
+      'payment_method' => 'required|string',
+    ]);
+
+    $bundle = InvoiceBundle::where('token', $token)->firstOrFail();
+    $paymentMethod = strtoupper(trim((string) $request->payment_method));
+    $tripay = app(TripayServices::class);
+    $lockKey = 'tripay_create_tx_bundle_' . $bundle->id;
+
+    $executeBundlePayment = function () use ($bundle, $paymentMethod, $tripay) {
+      $bundle->refresh();
+      $syncState = $this->syncBundleWithLiveInvoices($bundle);
+      $unpaidInvoices = $syncState['unpaidInvoices'];
+      $liveTotal = $syncState['liveTotal'];
+
+      if ($unpaidInvoices->isEmpty()) {
+        return redirect()->back()->with('info', 'Semua tagihan dalam tautan pembayaran gabungan ini sudah lunas.');
+      }
+
+      if ($liveTotal <= 0) {
+        return redirect()->back()->with(
+          'info',
+          'Total tagihan Rp 0 (diskon 100%). Tidak perlu pembayaran melalui Tripay; silakan hubungi admin untuk konfirmasi pelunasan.'
+        );
+      }
+
+      $previousReference = trim((string) ($bundle->reference ?? ''));
+      if ($previousReference !== '') {
+        $activeTx = $this->resolveActiveTripayTransactionForReference(
+          $tripay,
+          $previousReference,
+          $bundle->metode_bayar,
+          $bundle->merchant_ref,
+          (int) $bundle->id,
+          false
+        );
+
+        if ($activeTx && ($activeTx['status'] ?? '') === 'PAID') {
+          return redirect()->back()->with(
+            'info',
+            'Pembayaran gabungan untuk tagihan ini sudah diterima oleh Tripay dan sedang diproses otomatis. Mohon muat ulang halaman beberapa saat lagi.'
+          );
+        }
+
+        if (
+          $activeTx
+          && ($activeTx['status'] ?? '') === 'UNPAID'
+          && ($activeTx['payment_method'] ?? '') === $paymentMethod
+          && !empty($activeTx['checkout_url'])
+        ) {
+          session([
+            'last_transaction_reference' => $activeTx['reference'],
+            'last_transaction_data' => $activeTx['raw'] ?? $activeTx,
+          ]);
+
+          return redirect($activeTx['checkout_url']);
+        }
+
+        Cache::forget('tripay_active_tx_' . md5($previousReference));
+      }
+
+      $transaction = $tripay->createBundleTransaction($bundle, $unpaidInvoices, $paymentMethod);
+
+      if (isset($transaction['success']) && $transaction['success'] && isset($transaction['data'])) {
+        $newReference = (string) ($transaction['data']['reference'] ?? '');
+        if ($newReference !== '') {
+          Cache::forget('tripay_active_tx_' . md5($newReference));
+        }
+
+        session([
+          'last_transaction_reference' => $newReference,
+          'last_transaction_data' => $transaction['data'],
+        ]);
+
+        if (!empty($transaction['data']['checkout_url'])) {
+          return redirect($transaction['data']['checkout_url']);
+        }
+      }
+
+      $errorMessage = isset($transaction['message'])
+        ? 'Error: ' . $transaction['message']
+        : 'Terjadi kesalahan saat memproses pembayaran gabungan. Silakan coba lagi.';
+
+      return redirect()->back()->with('error', $errorMessage);
+    };
+
+    try {
+      return Cache::lock($lockKey, 25)->block(12, $executeBundlePayment);
+    } catch (LockTimeoutException $e) {
+      Log::warning('Tripay bundle payment lock timeout', [
+        'bundle_id' => $bundle->id,
+        'token' => $token,
+        'payment_method' => $paymentMethod,
+      ]);
+
+      return redirect()->back()->with(
+        'info',
+        'Permintaan pembayaran gabungan masih sedang diproses. Mohon tunggu beberapa detik lalu muat ulang halaman.'
+      );
+    }
   }
 
   /**
@@ -128,6 +387,34 @@ class TripayController extends Controller
   protected function resolveActiveTripayTransaction(TripayServices $tripay, Invoice $invoice, bool $useCache = true): ?array
   {
     $reference = trim((string) ($invoice->reference ?? ''));
+    if ($reference === '') {
+      return null;
+    }
+
+    return $this->resolveActiveTripayTransactionForReference(
+      $tripay,
+      $reference,
+      $invoice->metode_bayar,
+      $invoice->merchant_ref,
+      (int) $invoice->id,
+      $useCache
+    );
+  }
+
+  /**
+   * Shared helper untuk mengecek status transaksi Tripay aktif berdasarkan reference (single invoice maupun bundle).
+   *
+   * @return array<string, mixed>|null
+   */
+  protected function resolveActiveTripayTransactionForReference(
+    TripayServices $tripay,
+    string $reference,
+    ?string $defaultMethod,
+    ?string $defaultMerchantRef,
+    int $contextId,
+    bool $useCache = true
+  ): ?array {
+    $reference = trim($reference);
     if ($reference === '') {
       return null;
     }
@@ -144,7 +431,7 @@ class TripayController extends Controller
       $details = $tripay->getTransactionDetails($reference);
     } catch (\Throwable $e) {
       Log::warning('Gagal memeriksa transaksi Tripay aktif', [
-        'invoice_id' => $invoice->id,
+        'context_id' => $contextId,
         'reference' => $reference,
         'error' => $e->getMessage(),
       ]);
@@ -162,8 +449,8 @@ class TripayController extends Controller
       $result = [
         'status' => 'PAID',
         'reference' => (string) ($data['reference'] ?? $reference),
-        'payment_method' => strtoupper((string) ($data['payment_method'] ?? $invoice->metode_bayar ?? '')),
-        'payment_name' => (string) ($data['payment_name'] ?? $data['payment_method'] ?? $invoice->metode_bayar ?? 'Tripay'),
+        'payment_method' => strtoupper((string) ($data['payment_method'] ?? $defaultMethod ?? '')),
+        'payment_name' => (string) ($data['payment_name'] ?? $data['payment_method'] ?? $defaultMethod ?? 'Tripay'),
       ];
       Cache::put($cacheKey, $result, now()->addSeconds(20));
       return $result;
@@ -177,9 +464,9 @@ class TripayController extends Controller
       $result = [
         'status' => 'UNPAID',
         'reference' => (string) ($data['reference'] ?? $reference),
-        'merchant_ref' => (string) ($data['merchant_ref'] ?? $invoice->merchant_ref ?? ''),
-        'payment_method' => strtoupper((string) ($data['payment_method'] ?? $invoice->metode_bayar ?? '')),
-        'payment_name' => (string) ($data['payment_name'] ?? $data['payment_method'] ?? $invoice->metode_bayar ?? 'Tripay'),
+        'merchant_ref' => (string) ($data['merchant_ref'] ?? $defaultMerchantRef ?? ''),
+        'payment_method' => strtoupper((string) ($data['payment_method'] ?? $defaultMethod ?? '')),
+        'payment_name' => (string) ($data['payment_name'] ?? $data['payment_method'] ?? $defaultMethod ?? 'Tripay'),
         'pay_code' => $data['pay_code'] ?? null,
         'amount' => (float) ($data['amount'] ?? 0),
         'checkout_url' => $checkoutUrl,
@@ -352,11 +639,18 @@ class TripayController extends Controller
           Cache::forget('tripay_active_tx_' . md5($previousReference));
         }
 
+        if ($invoice->net_tagihan <= 0) {
+          return redirect()->back()->with(
+            'info',
+            'Total tagihan Rp 0 (diskon 100%). Tidak perlu pembayaran melalui Tripay; silakan hubungi admin untuk konfirmasi pelunasan.'
+          );
+        }
+
         Log::info('Payment attempt', [
           'invoice_id' => $invoice->id,
           'customer_id' => $customerId,
           'payment_method' => $paymentMethod,
-          'amount' => $invoice->tagihan + $invoice->tambahan - $invoice->saldo
+          'amount' => $invoice->net_tagihan,
         ]);
 
         // Create transaction in Tripay
@@ -606,10 +900,11 @@ class TripayController extends Controller
           ->exists();
 
         if (!$sudahAda) {
-          Invoice::create([
+          $nextTagihanPokok = (float) ($invoice->customer->paket->harga ?? 0);
+          Invoice::create(array_merge([
             'customer_id' => $invoice->customer_id,
             'paket_id' => $invoice->paket_id,
-            'tagihan' => $invoice->customer->paket->harga,
+            'tagihan' => $nextTagihanPokok,
             'tambahan' => 0,
             'saldo' => 0,
             'status_id' => 7, // Belum bayar
@@ -617,7 +912,7 @@ class TripayController extends Controller
             'updated_at' => $tanggalAwal,
             'jatuh_tempo' => $tanggalJatuhTempo,
             'tanggal_blokir' => $tanggalJatuhTempo->copy()->addDays(3),
-          ]);
+          ], \App\Models\Invoice::buildDiscountAttributes($invoice->customer, $nextTagihanPokok)));
         }
 
         return response()->json([
@@ -1077,16 +1372,17 @@ class TripayController extends Controller
           ->exists();
 
         if (!$sudahAda) {
-          $nextInvoice = Invoice::create([
+          $nextTagihanPokok = (float) ($invoice->paket->harga ?? 0);
+          $nextInvoice = Invoice::create(array_merge([
             'customer_id' => $invoice->customer_id,
-            'tagihan' => $invoice->paket->harga ?? 0,
+            'tagihan' => $nextTagihanPokok,
             'paket_id' => $invoice->customer->paket_id,
             'tambahan' => 0,
             'status_id' => 7, // Belum bayar
             'jatuh_tempo' => $bulanDepan->endOfMonth()->setTime(23, 59, 59),
             'tanggal_blokir' => $invoice->tanggal_blokir,
             'metode_bayar' => $invoice->metode_bayar,
-          ]);
+          ], Invoice::buildDiscountAttributes($invoice->customer, $nextTagihanPokok)));
 
           Log::info('Invoice bulan depan dibuat', [
             'invoice_id' => $nextInvoice->id,

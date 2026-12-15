@@ -619,7 +619,7 @@ class QontakServices
         [
           'key' => '3',
           'value' => 'jumlah',
-          'value_text' => $invoice->tagihan + $invoice->tunggakan + $invoice->tambahan
+          'value_text' => max((float) $invoice->tagihan - (float) ($invoice->diskon_nominal ?? 0) + (float) ($invoice->tunggakan ?? 0) + (float) ($invoice->tambahan ?? 0) - (float) ($invoice->saldo ?? 0), 0)
         ],
         [
           'key' => '4',
@@ -717,7 +717,7 @@ class QontakServices
         [
           'key' => '3',
           'value' => 'tagihan',
-          'value_text' => number_format($invoice->tagihan + $invoice->tunggakan + $invoice->tambahan ?? 0, 0, ',', '.')
+          'value_text' => number_format(max((float) $invoice->tagihan - (float) ($invoice->diskon_nominal ?? 0) + (float) ($invoice->tunggakan ?? 0) + (float) ($invoice->tambahan ?? 0) - (float) ($invoice->saldo ?? 0), 0), 0, ',', '.')
         ],
 
         [
@@ -821,7 +821,7 @@ class QontakServices
       $totalTagihan = 0;
       $totalTunggakan = 0;
       foreach ($invoiceGroup as $inv) {
-        $totalTagihan += ($inv->tagihan + $inv->tunggakan + $inv->tambahan);
+        $totalTagihan += max((float) $inv->tagihan - (float) ($inv->diskon_nominal ?? 0) + (float) ($inv->tunggakan ?? 0) + (float) ($inv->tambahan ?? 0) - (float) ($inv->saldo ?? 0), 0);
         $totalTunggakan += $inv->tunggakan;
       }
 

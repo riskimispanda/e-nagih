@@ -105,6 +105,9 @@ Route::get('/logout', [LoginBasic::class, 'logout'])->name('logout');
 
 // Tripay Payment
 Route::get('/payment/invoice/{id}', [TripayController::class, 'showPaymentPage'])->name('payment.show');
+Route::post('/payment/invoice/{id}/bundle', [TripayController::class, 'createCustomerBundle'])->name('payment.bundle.create-customer');
+Route::get('/payment/bundle/{token}', [TripayController::class, 'showBundlePaymentPage'])->name('payment.bundle.show');
+Route::post('/tripay-payment/bundle/{token}', [TripayController::class, 'processBundlePayment'])->name('tripay.payment.bundle');
 Route::get('/print-kwitansi/{id}', [Customer::class, 'printKwitansi']);
 Route::post('/tripay/sync-payment/{invoice}', [TripayController::class, 'syncPayment'])->middleware(
   'auth',
@@ -881,6 +884,15 @@ Route::middleware(['auth'])->group(function () {
   Route::post('/data/pendapatan/broadcast-reminder', [KeuanganController::class, 'broadcastReminder'])
     ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
     ->name('pendapatan.broadcast-reminder');
+  Route::post('/data/pendapatan/invoice/{id}/diskon', [KeuanganController::class, 'updateInvoiceDiscount'])
+    ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
+    ->name('pendapatan.invoice.diskon');
+  Route::get('/data/pendapatan/customer/{customerId}/unpaid-invoices', [KeuanganController::class, 'getCustomerUnpaidInvoices'])
+    ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
+    ->name('pendapatan.customer.unpaid-invoices');
+  Route::post('/data/pendapatan/invoice-bundle', [KeuanganController::class, 'createInvoiceBundle'])
+    ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
+    ->name('pendapatan.invoice-bundle.create');
   Route::get('/data/pembayaran', [KeuanganController::class, 'pembayaran'])
     ->middleware('auth', 'roles:Super Admin,Admin Keuangan')
     ->name('pembayaran');
