@@ -2,9 +2,7 @@
   $hasInvoice = $invoice !== null;
   $isPaid = $hasInvoice && ((int) ($invoice->status_id ?? $invoice->status?->id ?? 0) === 8);
   $tagihan = $hasInvoice ? (float) ($invoice->tagihan ?? 0) : 0;
-  $diskonPersen = $hasInvoice ? (float) ($invoice->diskon_persen ?? 0) : 0;
   $diskonNominal = $hasInvoice ? (float) ($invoice->diskon_nominal ?? 0) : 0;
-  $diskonPersenLabel = rtrim(rtrim(number_format($diskonPersen, 2, '.', ''), '0'), '.');
   $tambahan = $hasInvoice ? (float) ($invoice->tambahan ?? 0) : 0;
   $tunggakan = $hasInvoice ? (float) ($invoice->tunggakan ?? 0) : 0;
   $saldo = $hasInvoice ? (float) ($invoice->saldo ?? 0) : 0;
@@ -1833,13 +1831,6 @@
                     </td>
                   </tr>
 
-                  @if ($diskonNominal > 0)
-                    <tr class="summary-row summary-row--credit">
-                      <td>Diskon Pelanggan ({{ $diskonPersenLabel }}%)</td>
-                      <td class="col-num tabular-nums">- Rp {{ number_format($diskonNominal, 0, ',', '.') }}</td>
-                    </tr>
-                  @endif
-
                   @if ($tambahan > 0)
                     <tr class="summary-row">
                       <td>Biaya Tambahan</td>
@@ -2232,7 +2223,7 @@
                       </button>
                     @else
                       <a
-                        href="{{ route('payment.show', encrypt($inv->customer_id)) }}?invoice_id={{ $inv->id }}"
+                        href="{{ route('payment.show', encrypt($inv->customer_id)) }}?invoice_id={{ $inv->id }}&mode=single"
                         class="history-action-link history-action-link--pay"
                       >
                         Bayar <span class="visually-hidden">tagihan periode {{ $invPeriode }}</span>

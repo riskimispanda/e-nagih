@@ -76,6 +76,27 @@ class TripayController extends Controller
       ->orderBy('jatuh_tempo', 'desc')
       ->get();
 
+    $unpaidInvoices = $invoiceAll
+      ->filter(fn ($inv) => (int) $inv->status_id !== 8)
+      ->sortBy('jatuh_tempo')
+      ->values();
+
+    $isSingleMode = $request->query('mode') === 'single';
+    $isTripayReturn = $request->filled('tripay_reference') || $request->filled('tripay_merchant_ref');
+    $isViewingRequestedPaidInvoice = $requestedInvoiceId && $invoice && (int) $invoice->status_id === 8;
+
+    if (!$isSingleMode && !$isTripayReturn && !$isViewingRequestedPaidInvoice && $unpaidInvoices->count() >= 2) {
+      $unpaidIds = $unpaidInvoices->pluck('id')->all();
+      $bundle = InvoiceBundle::findOrCreateForInvoices((int) $customerId, $unpaidIds, null);
+
+      $bundleParams = ['token' => $bundle->token];
+      if ($requestedInvoiceId) {
+        $bundleParams['invoice_id'] = (int) $requestedInvoiceId;
+      }
+
+      return redirect()->route('payment.bundle.show', $bundleParams);
+    }
+
     // Get payment channels
     $tripay = app(TripayServices::class);
     $channels = $tripay->getPaymentChannels();
@@ -110,11 +131,6 @@ class TripayController extends Controller
         }
       }
     }
-
-    $unpaidInvoices = $invoiceAll
-      ->filter(fn ($inv) => (int) $inv->status_id !== 8)
-      ->sortBy('jatuh_tempo')
-      ->values();
 
     return view('/pelanggan/payment/invoice', [
       'invoice' => $invoice,

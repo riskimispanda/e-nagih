@@ -438,6 +438,8 @@ class KeuanganController extends Controller
     }
     $totalHarga = $totalHargaQuery->sum('paket.harga');
 
+    $unpaidCountsByCustomer = $this->getUnpaidInvoiceCountsByCustomer($invoices->items());
+
     return view('keuangan.data-pendapatan', [
       'users' => auth()->user(),
       'roles' => auth()->user()->roles,
@@ -464,7 +466,8 @@ class KeuanganController extends Controller
       'tes' => $tes,
       'jumlah_customer' => $jumlahCustomer,
       'countInvoiceAll' => $countInvoiceAll,
-      'totalEstimasi' => $totalHarga
+      'totalEstimasi' => $totalHarga,
+      'unpaidCountsByCustomer' => $unpaidCountsByCustomer,
     ]);
   }
 
@@ -616,10 +619,13 @@ class KeuanganController extends Controller
 
       $totalInvoices = $totalInvoicesQuery->count();
 
+      $unpaidCountsByCustomer = $this->getUnpaidInvoiceCountsByCustomer($invoices);
+
       // Add encrypted_customer_id to each invoice
-      $invoicesWithEncryption = collect($invoices)->map(function ($invoice) {
+      $invoicesWithEncryption = collect($invoices)->map(function ($invoice) use ($unpaidCountsByCustomer) {
         $invoiceArray = $invoice->toArray();
         $invoiceArray['encrypted_customer_id'] = encrypt($invoice->customer_id);
+        $invoiceArray['unpaid_invoice_count'] = (int) ($unpaidCountsByCustomer[$invoice->customer_id] ?? 0);
         return $invoiceArray;
       })->toArray();
 
@@ -3607,6 +3613,32 @@ class KeuanganController extends Controller
   /**
    * Daftar seluruh invoice belum dibayar milik seorang pelanggan (lintas bulan & tahun) untuk modal Gabung Invoice.
    */
+  /**
+   * Hitung jumlah invoice belum bayar per customer dalam satu query terkelompok.
+   *
+   * @param  iterable<int, mixed>  $invoices
+   * @return \Illuminate\Support\Collection<int, int>
+   */
+  private function getUnpaidInvoiceCountsByCustomer(iterable $invoices)
+  {
+    $customerIds = collect($invoices)
+      ->pluck('customer_id')
+      ->filter()
+      ->unique()
+      ->values()
+      ->all();
+
+    if (empty($customerIds)) {
+      return collect();
+    }
+
+    return Invoice::whereIn('customer_id', $customerIds)
+      ->where('status_id', '!=', 8)
+      ->selectRaw('customer_id, COUNT(*) as total')
+      ->groupBy('customer_id')
+      ->pluck('total', 'customer_id');
+  }
+
   public function getCustomerUnpaidInvoices($customerId)
   {
     $user = auth()->user();

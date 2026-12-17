@@ -31,12 +31,11 @@ class SuperAdmin extends Controller
   public function index()
   {
     $data = BeritaAcara::with([
-      'invoice',
-      'customer' => fn ($q) => $q->withTrashed(),
-      'tiket',
+      'invoice:id,status_id',
+      'customer' => fn ($q) => $q->withTrashed()->with('paket:id,nama_paket'),
     ])->orderBy('updated_at', 'desc')->get();
     $countCustomer = Customer::whereIn('status_id', [3, 9])->count();
-    $countBeritaAcara = BeritaAcara::with('customer', 'invoice')->count();
+    $countBeritaAcara = $data->count();
     return view('SuperAdmin.payment.berita-acara', [
       'users' => auth()->user(),
       'roles' => auth()->user()->roles,
@@ -724,7 +723,7 @@ class SuperAdmin extends Controller
 
   public function FormBeritaAcara(Request $request, $id)
   {
-    $data = Customer::findOrFail($id);
+    $data = Customer::with(['paket:id,nama_paket', 'status:id,nama_status'])->findOrFail($id);
     $kategori = KategoriTiket::all();
     return view('SuperAdmin.payment.form-berita-acara', [
       'users' => auth()->user(),
@@ -737,6 +736,7 @@ class SuperAdmin extends Controller
   public function StoreBeritaAcara(Request $request, $id)
   {
     DB::beginTransaction();
+    $customer = null;
 
     try {
       $customer = Customer::findOrFail($id);
@@ -745,6 +745,7 @@ class SuperAdmin extends Controller
       $invoice = $customer->invoice()->latest()->first();
 
       if (!$invoice) {
+        DB::rollBack();
         return redirect()->back()->with('error', 'Invoice tidak ditemukan untuk customer ini.');
       }
 
@@ -760,11 +761,12 @@ class SuperAdmin extends Controller
       ]);
 
       DB::commit();
-      LOG::info('Berhasil Membuat Berita Acara Untuk Customer: ' . $customer->nama_customer);
+      Log::info('Berhasil Membuat Berita Acara Untuk Customer: ' . $customer->nama_customer);
       return redirect('/berita-acara')->with('success', 'Berhasil Membuat Berita Acara');
     } catch (\Exception $e) {
       DB::rollBack();
-      LOG::error('Gagal Membuat Berita Acara Untuk Customer: ' . $customer->nama_customer . ' Error: ' . $e->getMessage());
+      $customerLabel = $customer?->nama_customer ?? "ID {$id}";
+      Log::error('Gagal Membuat Berita Acara Untuk Customer: ' . $customerLabel . ' Error: ' . $e->getMessage());
       return redirect()->back()->with('error', 'Gagal membuat Berita Acara: ' . $e->getMessage());
     }
   }
@@ -783,11 +785,15 @@ class SuperAdmin extends Controller
 
   public function viewBeritaAcara()
   {
-    $data = Customer::with('latestInvoice')->whereIn('status_id', [3, 9])->get();
+    $data = Customer::select(['id', 'nama_customer', 'alamat', 'paket_id', 'status_id'])
+      ->with('paket:id,nama_paket')
+      ->whereIn('status_id', [3, 9])
+      ->orderBy('nama_customer')
+      ->get();
     return view('SuperAdmin.payment.view-berita-acara', [
       'users' => auth()->user(),
       'roles' => auth()->user()->roles,
-      'data' => $data
+      'data' => $data,
     ]);
   }
 
@@ -795,13 +801,20 @@ class SuperAdmin extends Controller
   {
     $data = Customer::findOrFail($id);
     $berita = BeritaAcara::where('customer_id', $id)->latest()->first();
-    $blokir = Carbon::parse($berita->tanggal_selesai_ba)->format('d-m-Y H:i:s');
+
+    if (!$berita) {
+      return redirect('/berita-acara')->with('error', 'Berita Acara tidak ditemukan.');
+    }
+
+    $updatePayload = [
+      'noc_id' => auth()->user()->id,
+    ];
+    if ($berita->tanggal_selesai_ba) {
+      $updatePayload['tanggal_selesai_ba'] = $berita->tanggal_selesai_ba->format('Y-m-d H:i:s');
+    }
 
     // Update Berita acara
-    $berita->update([
-      'noc_id' => auth()->user()->id,
-      'tanggal_selesai_ba' => $blokir
-    ]);
+    $berita->update($updatePayload);
 
     // Update Mikrotik Profile sesuai Usersecret
     if ($data->status_id == 9) {

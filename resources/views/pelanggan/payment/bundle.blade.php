@@ -30,7 +30,11 @@
 
   $oldMethod = old('payment_method', '');
   $encryptedCustomerId = encrypt($bundle->customer_id);
-  $backToSingleUrl = route('payment.show', $encryptedCustomerId);
+  $singleQuery = ['mode' => 'single'];
+  if (request()->filled('invoice_id')) {
+    $singleQuery['invoice_id'] = (int) request()->query('invoice_id');
+  }
+  $backToSingleUrl = route('payment.show', $encryptedCustomerId) . '?' . http_build_query($singleQuery);
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -628,7 +632,7 @@
       </div>
 
       <a href="{{ $backToSingleUrl }}" class="btn-action btn-action--neutral">
-        <span>Kembali ke Halaman Tagihan</span>
+        <span>Bayar 1 Tagihan Saja</span>
       </a>
     </header>
 

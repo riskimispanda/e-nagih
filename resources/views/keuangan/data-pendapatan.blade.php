@@ -786,6 +786,12 @@
       color: var(--dp-text-secondary);
     }
 
+    .dp-badge--info {
+      background: var(--dp-accent-soft);
+      border-color: #c7d2fe;
+      color: var(--dp-accent);
+    }
+
     .dp-paket-pill {
       display: inline-flex;
       align-items: center;
@@ -2846,8 +2852,18 @@
                         <div class="dp-detail-head">
                           <span><i class="bx bx-link-alt me-1" aria-hidden="true"></i>Link Pembayaran &amp; Catatan</span>
                         </div>
+                        @php
+                          $unpaidCount = (int) ($unpaidCountsByCustomer[$invoice->customer_id] ?? 0);
+                        @endphp
                         <div class="dp-kv-item">
-                          <span class="dp-kv-label">Link Halaman Bayar Pelanggan</span>
+                          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <span class="dp-kv-label">Link Halaman Bayar Pelanggan</span>
+                            @if ($unpaidCount >= 2)
+                              <span class="dp-badge dp-badge--info">
+                                <i class="bx bx-layer" aria-hidden="true"></i>Otomatis Gabung ({{ $unpaidCount }} Tagihan)
+                              </span>
+                            @endif
+                          </div>
                           <div class="dp-link-row mt-1">
                             <input type="text" class="dp-input dp-mono" value="{{ $paymentUrl }}"
                               id="paymentLink{{ $invoice->id }}" readonly aria-label="Link pembayaran pelanggan">
@@ -2862,6 +2878,9 @@
                               <i class="bx bx-link-external" aria-hidden="true"></i>
                             </a>
                           </div>
+                          @if ($unpaidCount >= 2)
+                            <div class="dp-subtext mt-1">Link ini otomatis membuka pembayaran gabungan untuk {{ $unpaidCount }} tagihan belum bayar.</div>
+                          @endif
                         </div>
                         @if (!empty($invoice->catatan_diskon))
                           <div class="dp-kv-item mt-1">
@@ -3936,6 +3955,13 @@
         const safePaymentUrl = escapeHtml(paymentUrl);
         const periodeBulan = escapeHtml(formatMonthName(invoice.jatuh_tempo));
         const jtFormatted = escapeHtml(formatShortDate(invoice.jatuh_tempo));
+        const unpaidCount = Number(invoice.unpaid_invoice_count || 0);
+        const autoBundleBadgeHtml = unpaidCount >= 2
+          ? `<span class="dp-badge dp-badge--info"><i class="bx bx-layer" aria-hidden="true"></i>Otomatis Gabung (${unpaidCount} Tagihan)</span>`
+          : '';
+        const autoBundleNoteHtml = unpaidCount >= 2
+          ? `<div class="dp-subtext mt-1">Link ini otomatis membuka pembayaran gabungan untuk ${unpaidCount} tagihan belum bayar.</div>`
+          : '';
 
         html += `
           <tr class="dp-main-row ${isCustomerDeleted ? 'dp-row-trashed' : ''}">
@@ -4042,7 +4068,10 @@
                       <span><i class="bx bx-link-alt me-1" aria-hidden="true"></i>Link Pembayaran &amp; Catatan</span>
                     </div>
                     <div class="dp-kv-item">
-                      <span class="dp-kv-label">Link Halaman Bayar Pelanggan</span>
+                      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span class="dp-kv-label">Link Halaman Bayar Pelanggan</span>
+                        ${autoBundleBadgeHtml}
+                      </div>
                       <div class="dp-link-row mt-1">
                         <input type="text" class="dp-input dp-mono" value="${safePaymentUrl}"
                           id="paymentLink${id}" readonly aria-label="Link pembayaran pelanggan">
@@ -4056,6 +4085,7 @@
                           <i class="bx bx-link-external" aria-hidden="true"></i>
                         </a>
                       </div>
+                      ${autoBundleNoteHtml}
                     </div>
                     ${invoice.catatan_diskon ? `
                       <div class="dp-kv-item mt-1">

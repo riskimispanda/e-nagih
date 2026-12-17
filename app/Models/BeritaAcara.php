@@ -2,8 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Casts\SafeDateCast;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
 
 class BeritaAcara extends Model
 {
@@ -20,14 +21,9 @@ class BeritaAcara extends Model
         'noc_id'
     ];
 
-    protected $dates = [
-        'tanggal_ba',
-        'tanggal_selesai_ba',
-    ];
-
     protected $casts = [
-        'tanggal_ba' => 'date',
-        'tanggal_selesai_ba' => 'date',
+        'tanggal_ba' => SafeDateCast::class,
+        'tanggal_selesai_ba' => SafeDateCast::class,
     ];
 
     /**
@@ -99,7 +95,11 @@ class BeritaAcara extends Model
      */
     public function isExpired(): bool
     {
-        return $this->tanggal_selesai_ba < now()->toDateString();
+        if (!$this->tanggal_selesai_ba) {
+            return true;
+        }
+
+        return $this->tanggal_selesai_ba->toDateString() < now()->toDateString();
     }
 
     /**
@@ -115,11 +115,11 @@ class BeritaAcara extends Model
      */
     public function getDaysRemainingAttribute(): int
     {
-        if ($this->isExpired()) {
+        if (!$this->tanggal_selesai_ba || $this->isExpired()) {
             return 0;
         }
 
-        return now()->diffInDays($this->tanggal_selesai_ba, false);
+        return (int) now()->diffInDays($this->tanggal_selesai_ba, false);
     }
 
     /**
@@ -186,6 +186,10 @@ class BeritaAcara extends Model
      */
     public function getTimeRemainingAttribute(): string
     {
+        if (!$this->tanggal_selesai_ba) {
+            return '-';
+        }
+
         if ($this->isExpired()) {
             $daysOverdue = now()->diffInDays($this->tanggal_selesai_ba);
             return "Expired {$daysOverdue} hari yang lalu";
