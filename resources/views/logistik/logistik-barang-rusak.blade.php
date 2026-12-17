@@ -105,5 +105,55 @@
             </div>
         @endif
     </div>
+
+    @if(isset($infraRusakTickets) && $infraRusakTickets->isNotEmpty())
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 mt-5 overflow-hidden">
+            <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                    <h5 class="font-semibold text-gray-800 m-0">Barang Rusak dari Tiket Infrastruktur (ODP / ODC / OLT)</h5>
+                    <p class="text-xs text-gray-500 mt-0.5 mb-0">Perangkat yang dilepas &amp; ditandai rusak saat penutupan tiket infrastruktur.</p>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-red-100 text-red-700 text-xs font-semibold">{{ $infraRusakTickets->count() }} Unit</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+                        <tr>
+                            <th class="px-4 py-3">Kode Tiket</th>
+                            <th class="px-4 py-3">Perangkat Infrastruktur</th>
+                            <th class="px-4 py-3">Barang Rusak (SN)</th>
+                            <th class="px-4 py-3">Pengganti (SN)</th>
+                            <th class="px-4 py-3">Teknisi</th>
+                            <th class="px-4 py-3">Tanggal Closing</th>
+                            <th class="px-4 py-3">Root Cause</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @foreach($infraRusakTickets as $inf)
+                            <tr class="hover:bg-gray-50">
+                                <td class="px-4 py-3 font-semibold text-indigo-700">{{ $inf->kode_tiket }}</td>
+                                <td class="px-4 py-3">{{ strtoupper($inf->target_type) }}: {{ $inf->target_name }}</td>
+                                <td class="px-4 py-3">
+                                    <div class="font-medium text-gray-800">{{ $inf->oldModemDetail->perangkat->nama_perangkat ?? '-' }}</div>
+                                    <div class="text-xs text-red-600">SN: {{ $inf->oldModemDetail->serial_number ?? '-' }}</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    @if($inf->newModemDetail)
+                                        <div class="font-medium text-gray-800">{{ $inf->newModemDetail->perangkat->nama_perangkat ?? '-' }}</div>
+                                        <div class="text-xs text-green-600">SN: {{ $inf->newModemDetail->serial_number ?? '-' }}</div>
+                                    @else
+                                        <span class="text-xs text-gray-400">-</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3">{{ $inf->teknisi->name ?? $inf->closedBy->name ?? '-' }}</td>
+                                <td class="px-4 py-3 text-xs text-gray-600">{{ $inf->closed_at?->translatedFormat('d M Y H:i') ?? '-' }}</td>
+                                <td class="px-4 py-3 text-xs text-gray-600">{{ $inf->root_cause ?? '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 </div>
 @endsection

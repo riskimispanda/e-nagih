@@ -211,6 +211,7 @@ class Logistik extends Controller
 
         // Khusus barang rusak: tampilkan per tiket tertutup (status 3)
         // agar kolom Customer, Teknisi, Tanggal Closing & Keterangan tersedia.
+        $infraRusakTickets = collect();
         if ($status === 'barang-rusak') {
             $query = TiketOpen::with([
                     'customer' => fn($q) => $q->withTrashed()->with('teknisi'),
@@ -223,6 +224,27 @@ class Logistik extends Controller
                       ->whereMonth('tanggal_selesai', $month);
             }
             $filtered = $query->orderByDesc('tanggal_selesai')->paginate(10)->withQueryString();
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('tiket_infrastruktur')) {
+                $infraQuery = \App\Models\TiketInfrastruktur::with([
+                    'oldModemDetail.perangkat',
+                    'newModemDetail.perangkat',
+                    'teknisi',
+                    'closedBy',
+                    'oltTarget',
+                    'odcTarget',
+                    'odpTarget',
+                ])
+                    ->where('status', 'closed')
+                    ->where('old_modem_status', LogistikStatus::RUSAK);
+
+                if ($selectedBulan) {
+                    [$year, $month] = explode('-', $selectedBulan);
+                    $infraQuery->whereYear('closed_at', $year)
+                        ->whereMonth('closed_at', $month);
+                }
+                $infraRusakTickets = $infraQuery->orderByDesc('closed_at')->get();
+            }
         }
 
         $bulanOptions = [];
@@ -247,6 +269,7 @@ class Logistik extends Controller
             'accentBadge' => $cfg['accentBadge'],
             'selectedBulan' => $selectedBulan,
             'bulanOptions' => $bulanOptions,
+            'infraRusakTickets' => $infraRusakTickets,
         ]);
     }
 
@@ -288,6 +311,7 @@ class Logistik extends Controller
             'accentText' => 'text-purple-600',
             'selectedBulan' => $selectedBulan,
             'bulanOptions' => $bulanOptions,
+            'infraRusakTickets' => $infraRusakTickets,
         ]);
     }
 

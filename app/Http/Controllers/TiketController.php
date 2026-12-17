@@ -7,6 +7,10 @@ use Illuminate\Http\Request;
 use App\Models\Customer;
 use App\Models\User;
 use App\Models\KategoriTiket;
+use App\Models\Lokasi;
+use App\Models\ODC;
+use App\Models\ODP;
+use App\Models\TiketInfrastruktur;
 use App\Models\TiketOpen;
 use App\Models\Status;
 use Spatie\Activitylog\Models\Activity;
@@ -29,33 +33,99 @@ class TiketController extends Controller
   {
     $search = $request->get('search');
     $perPage = $request->get('per_page', 10);
+    $roleName = auth()->user()?->roles?->name;
+    $canAccessInfra = in_array($roleName, ['Super Admin', 'NOC', 'Teknisi', 'Admin Keuangan'], true);
+    $requestedTab = $request->get('tab', 'pelanggan');
+    $activeTab = ($canAccessInfra && in_array($requestedTab, ['pelanggan', 'odp', 'odc', 'olt'], true))
+      ? $requestedTab
+      : 'pelanggan';
 
-    $query = Customer::with(['status', 'paket'])->whereIn('status_id', [3, 4, 9]);
+    $customer = collect();
+    $infraItems = collect();
+    $activeInfraTargetIds = [];
 
-    // Search filter
-    if ($search) {
-      $query->where(function ($q) use ($search) {
-        $q->where('nama_customer', 'like', "%{$search}%")
-          ->orWhere('alamat', 'like', "%{$search}%")
-          ->orWhere('no_hp', 'like', "%{$search}%")
-          ->orWhere('usersecret', 'like', "%{$search}%")
-          ->orWhereHas('paket', function ($q) use ($search) {
-            $q->where('nama_paket', 'like', "%{$search}%");
-          })
-          ->orWhereHas('status', function ($q) use ($search) {
-            $q->where('nama_status', 'like', "%{$search}%");
-          });
-      });
-    }
+    if ($activeTab === 'pelanggan') {
+      $query = Customer::with(['status', 'paket'])->whereIn('status_id', [3, 4, 9]);
 
-    // Handle "all" option
-    if ($perPage === 'all') {
-      $customer = $query->get();
+      // Search filter
+      if ($search) {
+        $query->where(function ($q) use ($search) {
+          $q->where('nama_customer', 'like', "%{$search}%")
+            ->orWhere('alamat', 'like', "%{$search}%")
+            ->orWhere('no_hp', 'like', "%{$search}%")
+            ->orWhere('usersecret', 'like', "%{$search}%")
+            ->orWhereHas('paket', function ($q) use ($search) {
+              $q->where('nama_paket', 'like', "%{$search}%");
+            })
+            ->orWhereHas('status', function ($q) use ($search) {
+              $q->where('nama_status', 'like', "%{$search}%");
+            });
+        });
+      }
+
+      if ($perPage === 'all') {
+        $customer = $query->get();
+      } else {
+        $customer = $query->paginate($perPage)->appends([
+          'tab' => $activeTab,
+          'search' => $search,
+          'per_page' => $perPage
+        ]);
+      }
     } else {
-      $customer = $query->paginate($perPage)->appends([
-        'search' => $search,
-        'per_page' => $perPage
-      ]);
+      if ($activeTab === 'odp') {
+        $infraQuery = ODP::with(['odc.olt.server'])
+          ->withCount(['customer as active_customers_count' => fn ($q) => $q->whereIn('status_id', [3, 9])]);
+
+        if ($search) {
+          $infraQuery->where(function ($q) use ($search) {
+            $q->where('nama_odp', 'like', "%{$search}%")
+              ->orWhere('redaman', 'like', "%{$search}%")
+              ->orWhereHas('odc', function ($sub) use ($search) {
+                $sub->where('nama_odc', 'like', "%{$search}%")
+                  ->orWhereHas('olt', fn ($olt) => $olt->where('nama_lokasi', 'like', "%{$search}%"));
+              });
+          });
+        }
+        $infraQuery->orderBy('nama_odp');
+      } elseif ($activeTab === 'odc') {
+        $infraQuery = ODC::with(['olt.server'])->withCount('odp');
+
+        if ($search) {
+          $infraQuery->where(function ($q) use ($search) {
+            $q->where('nama_odc', 'like', "%{$search}%")
+              ->orWhere('pon_port', 'like', "%{$search}%")
+              ->orWhere('redaman', 'like', "%{$search}%")
+              ->orWhereHas('olt', fn ($olt) => $olt->where('nama_lokasi', 'like', "%{$search}%"));
+          });
+        }
+        $infraQuery->orderBy('nama_odc');
+      } else {
+        $infraQuery = Lokasi::with(['server'])->withCount('odc');
+
+        if ($search) {
+          $infraQuery->where(function ($q) use ($search) {
+            $q->where('nama_lokasi', 'like', "%{$search}%")
+              ->orWhereHas('server', fn ($srv) => $srv->where('lokasi_server', 'like', "%{$search}%"));
+          });
+        }
+        $infraQuery->orderBy('nama_lokasi');
+      }
+
+      if ($perPage === 'all') {
+        $infraItems = $infraQuery->get();
+      } else {
+        $infraItems = $infraQuery->paginate($perPage)->appends([
+          'tab' => $activeTab,
+          'search' => $search,
+          'per_page' => $perPage,
+        ]);
+      }
+
+      $activeInfraTargetIds = TiketInfrastruktur::where('target_type', $activeTab)
+        ->whereIn('status', ['open', 'in_progress'])
+        ->pluck('target_id')
+        ->all();
     }
 
     $tiketAktif = TiketOpen::count();
@@ -66,6 +136,13 @@ class TiketController extends Controller
       $q->whereNull('deleted_at');
     })->where('status_id', 3)->count();
 
+    $infraOpenCount = $canAccessInfra
+      ? TiketInfrastruktur::whereIn('status', ['open', 'in_progress'])->count()
+      : 0;
+    $infraClosedCount = $canAccessInfra
+      ? TiketInfrastruktur::where('status', 'closed')->count()
+      : 0;
+
     return view('Helpdesk.tiket-open-pelanggan', [
       'users' => auth()->user(),
       'roles' => auth()->user()->roles,
@@ -74,7 +151,13 @@ class TiketController extends Controller
       'perPage' => $perPage,
       'tiketAktif' => $tiketAktif,
       'tiketOpenAktif' => $tiketOpenAktif,
-      'tiketClosed' => $tiketClosed
+      'tiketClosed' => $tiketClosed,
+      'activeTab' => $activeTab,
+      'canAccessInfra' => $canAccessInfra,
+      'infraItems' => $infraItems,
+      'activeInfraTargetIds' => $activeInfraTargetIds,
+      'infraOpenCount' => $infraOpenCount,
+      'infraClosedCount' => $infraClosedCount,
     ]);
   }
 
@@ -294,6 +377,62 @@ class TiketController extends Controller
 
     $kategoriTiket = KategoriTiket::all();
 
+    $roleName = auth()->user()?->roles?->name;
+    $canAccessInfra = in_array($roleName, ['Super Admin', 'NOC', 'Teknisi', 'Admin Keuangan'], true);
+    $activeTab = ($canAccessInfra && $request->get('tab') === 'infrastruktur') ? 'infrastruktur' : 'pelanggan';
+
+    $infraType = $request->get('infra_type', 'all');
+    $infraPrioritas = $request->get('infra_prioritas', 'all');
+    $infraSearch = $request->get('infra_search');
+
+    $infraProses = collect();
+    $infraSelesai = collect();
+    $infraBatal = collect();
+
+    if ($canAccessInfra) {
+      $infraBase = function (array $statuses) use ($infraType, $infraPrioritas, $infraSearch) {
+        $q = TiketInfrastruktur::with([
+          'openedBy',
+          'teknisi',
+          'closedBy',
+          'cancelledBy',
+          'oltTarget.server',
+          'odcTarget.olt.server',
+          'odpTarget.odc.olt.server',
+          'oldModemDetail.perangkat',
+          'newModemDetail.perangkat',
+        ])->whereIn('status', $statuses);
+
+        if ($infraType && $infraType !== 'all') {
+          $q->where('target_type', $infraType);
+        }
+        if ($infraPrioritas && $infraPrioritas !== 'all') {
+          $q->where('prioritas', $infraPrioritas);
+        }
+        if ($infraSearch) {
+          $q->where(function ($sub) use ($infraSearch) {
+            $sub->where('kode_tiket', 'like', "%{$infraSearch}%")
+              ->orWhere('kategori_gangguan', 'like', "%{$infraSearch}%")
+              ->orWhere('keterangan', 'like', "%{$infraSearch}%");
+          });
+        }
+
+        return $q->orderByDesc('created_at');
+      };
+
+      $infraProses = $infraBase(['open', 'in_progress'])
+        ->paginate(10, ['*'], 'infra_proses_page')
+        ->appends($request->except(['infra_selesai_page', 'infra_batal_page']));
+
+      $infraSelesai = $infraBase(['closed'])
+        ->paginate(10, ['*'], 'infra_selesai_page')
+        ->appends($request->except(['infra_proses_page', 'infra_batal_page']));
+
+      $infraBatal = $infraBase(['cancelled'])
+        ->paginate(10, ['*'], 'infra_batal_page')
+        ->appends($request->except(['infra_proses_page', 'infra_selesai_page']));
+    }
+
     return view('Helpdesk.tiket.closed-tiket', [
       'users' => auth()->user(),
       'roles' => auth()->user()->roles,
@@ -311,6 +450,14 @@ class TiketController extends Controller
       'searchBatal' => $searchBatal,
       'selectedMonthBatal' => $monthBatal,
       'selectedKategoriBatal' => $kategoriBatal,
+      'canAccessInfra' => $canAccessInfra,
+      'activeTab' => $activeTab,
+      'infraProses' => $infraProses,
+      'infraSelesai' => $infraSelesai,
+      'infraBatal' => $infraBatal,
+      'infraType' => $infraType,
+      'infraPrioritas' => $infraPrioritas,
+      'infraSearch' => $infraSearch,
     ]);
   }
 

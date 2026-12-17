@@ -67,6 +67,7 @@ use App\Services\MikrotikServices;
 use Illuminate\Support\Facades\Http;
 use App\Models\Router;
 use App\Http\Controllers\TiketController;
+use App\Http\Controllers\TiketInfrastrukturController;
 use App\Http\Controllers\MapController;
 use App\Exports\PembayaranExport;
 use Maatwebsite\Excel\Facades\Excel;
@@ -1104,6 +1105,16 @@ Route::middleware(['auth'])->group(function () {
     ->middleware('auth', 'roles:Super Admin,NOC,Teknisi,Admin Keuangan,Admin Logistik,Helpdesk')
     ->name('tiket-open');
   Route::get('/open-tiket/{id}', [TiketController::class, 'formOpenTiket'])->name('open-tiket');
+
+  // Tiket Infrastruktur (ODP, ODC, OLT)
+  Route::middleware(['auth', 'roles:Super Admin,NOC,Teknisi,Admin Keuangan'])->group(function () {
+    Route::get('/open-tiket-infra/{type}/{id}', [TiketInfrastrukturController::class, 'create'])->name('tiket-infra.create');
+    Route::post('/add/tiket-infra', [TiketInfrastrukturController::class, 'store'])->name('tiket-infra.store');
+    Route::get('/tiket-infra/{id}/close', [TiketInfrastrukturController::class, 'showCloseForm'])->name('tiket-infra.close-form');
+    Route::post('/tiket-infra/{id}/close', [TiketInfrastrukturController::class, 'close'])->name('tiket-infra.close');
+    Route::post('/tiket-infra/{id}/cancel', [TiketInfrastrukturController::class, 'cancel'])->name('tiket-infra.cancel');
+    Route::get('/history-tiket-infra/{type}/{id}', [TiketInfrastrukturController::class, 'history'])->name('tiket-infra.history');
+  });
 });
 
 // Payment callback routes (outside auth middleware and CSRF protection)

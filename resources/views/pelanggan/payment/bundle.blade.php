@@ -700,7 +700,7 @@
         <div class="card-section-header">
           <div>
             <h2 class="card-section-title">Rincian Tagihan yang Digabungkan</h2>
-            <p class="card-section-subtitle">Semua komponen (diskon, biaya tambahan, tunggakan, dan saldo) sudah diperhitungkan per periode.</p>
+            <p class="card-section-subtitle">Semua komponen (biaya tambahan, tunggakan, dan saldo) sudah diperhitungkan per periode.</p>
           </div>
         </div>
         <div class="table-wrap">
@@ -718,8 +718,7 @@
                   $periode = $inv->jatuh_tempo
                     ? \Carbon\Carbon::parse($inv->jatuh_tempo)->locale('id')->isoFormat('MMMM YYYY')
                     : ('#' . $inv->id);
-                  $diskonNom = (float) ($inv->diskon_nominal ?? 0);
-                  $diskonPct = rtrim(rtrim(number_format((float) ($inv->diskon_persen ?? 0), 2, '.', ''), '0'), '.');
+                  $pokokSetelahDiskon = max((float) ($inv->tagihan ?? 0) - (float) ($inv->diskon_nominal ?? 0), 0);
                 @endphp
                 <tr>
                   <td>
@@ -729,10 +728,7 @@
                     </div>
                   </td>
                   <td style="font-size: 0.78rem; color: var(--slate-600);">
-                    <div>Pokok: Rp {{ number_format((float) ($inv->tagihan ?? 0), 0, ',', '.') }}</div>
-                    @if ($diskonNom > 0)
-                      <div style="color: var(--emerald-700);">Diskon ({{ $diskonPct }}%): - Rp {{ number_format($diskonNom, 0, ',', '.') }}</div>
-                    @endif
+                    <div>Pokok: Rp {{ number_format($pokokSetelahDiskon, 0, ',', '.') }}</div>
                     @if ((float) ($inv->tambahan ?? 0) > 0)
                       <div>Tambahan: + Rp {{ number_format((float) $inv->tambahan, 0, ',', '.') }}</div>
                     @endif

@@ -40,11 +40,369 @@
   /* Soft row hover handled by tailwind classes; keep transitions smooth */
   .row-hover { transition: background-color .2s ease, transform .2s ease; }
   .row-hover:hover { transform: translateY(-1px); }
+
+  /* Unified Tiket Infrastruktur Styles (matching data-pendapatan) */
+  .ti-tabs-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 0.45rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .ti-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.95rem;
+    border-radius: 11px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #475569;
+    text-decoration: none;
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .ti-tab:hover { background: #f8fafc; color: #0f172a; }
+  .ti-tab.is-active { background: #4338ca; color: #ffffff; }
+  .ti-surface-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+  .ti-card-header {
+    padding: 1.15rem 1.4rem;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: #ffffff;
+  }
+  .ti-card-title { font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0; }
+  .ti-card-subtitle { font-size: 0.8rem; color: #475569; margin: 0.2rem 0 0; }
+  .ti-filter-bar {
+    padding: 1rem 1.4rem;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+  }
+  .ti-input, .ti-select {
+    min-height: 38px;
+    padding: 0.42rem 0.7rem;
+    border-radius: 9px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 0.8125rem;
+  }
+  .ti-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 36px;
+    padding: 0.45rem 0.9rem;
+    border-radius: 10px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ti-btn--primary { background: #4338ca; color: #ffffff; }
+  .ti-btn--primary:hover { background: #3730a3; color: #ffffff; }
+  .ti-btn--success { background: #ecfdf5; border-color: #a7f3d0; color: #047857; min-height: 30px; padding: 0.28rem 0.65rem; font-size: 0.75rem; }
+  .ti-btn--success:hover { background: #d1fae5; color: #047857; }
+  .ti-btn--danger { background: #fff1f2; border-color: #fecdd3; color: #be123c; min-height: 30px; padding: 0.28rem 0.65rem; font-size: 0.75rem; }
+  .ti-btn--danger:hover { background: #ffe4e6; color: #be123c; }
+  .ti-table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 0; font-size: 0.825rem; }
+  .ti-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+  }
+  .ti-table tbody tr td {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+    background: #ffffff;
+    color: #0f172a;
+  }
+  .ti-table tbody tr:hover td { background: #f8fafc; }
 </style>
 
 @section('content')
   <div class="max-w-[1400px] mx-auto px-4 py-6 sm:px-6 lg:px-8 space-y-6">
 
+    @if(!empty($canAccessInfra))
+      <div class="ti-tabs-card">
+        <a href="{{ url('/tiket-closed') }}?tab=pelanggan"
+           class="ti-tab {{ ($activeTab ?? 'pelanggan') === 'pelanggan' ? 'is-active' : '' }}">
+          <i class="bx bx-user"></i>
+          <span>Tiket Pelanggan</span>
+        </a>
+        <a href="{{ url('/tiket-closed') }}?tab=infrastruktur"
+           class="ti-tab {{ ($activeTab ?? 'pelanggan') === 'infrastruktur' ? 'is-active' : '' }}">
+          <i class="bx bx-network-chart"></i>
+          <span>Tiket Infrastruktur (ODP / ODC / OLT)</span>
+        </a>
+      </div>
+    @endif
+
+    @if(($activeTab ?? 'pelanggan') === 'infrastruktur')
+      {{-- Filter Infrastruktur --}}
+      <div class="ti-surface-card">
+        <div class="ti-card-header">
+          <div>
+            <h4 class="ti-card-title">Tiket Infrastruktur Dalam Proses</h4>
+            <p class="ti-card-subtitle">Daftar tiket ODP, ODC, dan OLT yang sedang menunggu penanganan.</p>
+          </div>
+          <a href="/tiket-open?tab=odp" class="ti-btn ti-btn--primary">
+            <i class="bx bx-plus-circle"></i> Buka Tiket Infrastruktur
+          </a>
+        </div>
+
+        <form method="GET" action="{{ url('/tiket-closed') }}" class="ti-filter-bar">
+          <input type="hidden" name="tab" value="infrastruktur">
+          <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-slate-600">Tipe Perangkat</label>
+              <select name="infra_type" class="ti-select" onchange="this.form.submit()">
+                <option value="all" {{ ($infraType ?? 'all') === 'all' ? 'selected' : '' }}>Semua (OLT/ODC/ODP)</option>
+                <option value="odp" {{ ($infraType ?? 'all') === 'odp' ? 'selected' : '' }}>ODP</option>
+                <option value="odc" {{ ($infraType ?? 'all') === 'odc' ? 'selected' : '' }}>ODC</option>
+                <option value="olt" {{ ($infraType ?? 'all') === 'olt' ? 'selected' : '' }}>OLT</option>
+              </select>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-semibold text-slate-600">Prioritas</label>
+              <select name="infra_prioritas" class="ti-select" onchange="this.form.submit()">
+                <option value="all" {{ ($infraPrioritas ?? 'all') === 'all' ? 'selected' : '' }}>Semua Prioritas</option>
+                <option value="critical" {{ ($infraPrioritas ?? 'all') === 'critical' ? 'selected' : '' }}>Critical</option>
+                <option value="high" {{ ($infraPrioritas ?? 'all') === 'high' ? 'selected' : '' }}>High</option>
+                <option value="normal" {{ ($infraPrioritas ?? 'all') === 'normal' ? 'selected' : '' }}>Normal</option>
+              </select>
+            </div>
+            <div class="flex flex-col gap-1 flex-1 min-w-[200px]">
+              <label class="text-xs font-semibold text-slate-600">Cari Kode / Kategori / Keterangan</label>
+              <div class="flex gap-2">
+                <input type="text" name="infra_search" value="{{ $infraSearch ?? '' }}" class="ti-input w-full" placeholder="Cari tiket infrastruktur...">
+                <button type="submit" class="ti-btn ti-btn--primary">Cari</button>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="ti-table">
+            <thead>
+              <tr>
+                <th>Kode &amp; Perangkat</th>
+                <th>Hirarki</th>
+                <th>Kategori &amp; Keterangan</th>
+                <th class="text-center">Prioritas</th>
+                <th class="text-center">Dampak</th>
+                <th>Dibuka Oleh</th>
+                <th class="text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse($infraProses as $item)
+                <tr>
+                  <td>
+                    <div class="font-bold text-indigo-700">{{ $item->kode_tiket }}</div>
+                    <div class="text-xs text-slate-600 font-semibold">{{ strtoupper($item->target_type) }}: {{ $item->target_name }}</div>
+                  </td>
+                  <td class="text-xs text-slate-500">{{ $item->target_hierarchy }}</td>
+                  <td class="max-w-[260px]">
+                    <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 mb-1">{{ $item->kategori_gangguan }}</span>
+                    <div class="text-xs text-slate-600 truncate" title="{{ $item->keterangan }}">{{ $item->keterangan }}</div>
+                  </td>
+                  <td class="text-center">
+                    @if($item->prioritas === 'critical')
+                      <span class="inline-flex rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-xs font-semibold text-rose-700">Critical</span>
+                    @elseif($item->prioritas === 'high')
+                      <span class="inline-flex rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-700">High</span>
+                    @else
+                      <span class="inline-flex rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-700">Normal</span>
+                    @endif
+                  </td>
+                  <td class="text-center">
+                    <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">{{ $item->affected_customers_count }} Pelanggan</span>
+                  </td>
+                  <td class="text-xs">
+                    <div class="font-semibold text-slate-700">{{ $item->openedBy->name ?? '-' }}</div>
+                    <div class="text-slate-400">{{ $item->opened_at?->translatedFormat('d M Y H:i') ?? '-' }}</div>
+                  </td>
+                  <td class="text-center">
+                    <div class="inline-flex items-center gap-1.5">
+                      <a href="/tiket-infra/{{ $item->id }}/close" class="ti-btn ti-btn--success">
+                        <i class="bx bx-check-circle"></i> Tutup
+                      </a>
+                      <button type="button" class="ti-btn ti-btn--danger btn-cancel-infra" data-id="{{ $item->id }}" data-kode="{{ $item->kode_tiket }}">
+                        <i class="bx bx-x"></i> Batal
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="7" class="px-4 py-10 text-center text-slate-400">Tidak ada tiket infrastruktur yang sedang diproses.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+        @if($infraProses->hasPages())
+          <div class="px-5 py-4 border-t border-slate-100">{!! $infraProses->links('pagination::bootstrap-5') !!}</div>
+        @endif
+      </div>
+
+      {{-- Tiket Infrastruktur Selesai --}}
+      <div class="ti-surface-card">
+        <div class="ti-card-header">
+          <div>
+            <h4 class="ti-card-title">Tiket Infrastruktur Selesai</h4>
+            <p class="ti-card-subtitle">Riwayat tiket ODP, ODC, dan OLT yang sudah ditutup beserta bukti foto.</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="ti-table">
+            <thead>
+              <tr>
+                <th>Kode &amp; Perangkat</th>
+                <th>Root Cause &amp; Tindakan</th>
+                <th class="text-center">Durasi (MTTR)</th>
+                <th class="text-center">Foto Selesai</th>
+                <th>Ditutup Oleh</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse($infraSelesai as $item)
+                <tr>
+                  <td>
+                    <div class="font-bold text-slate-800">{{ $item->kode_tiket }}</div>
+                    <div class="text-xs text-slate-500">{{ strtoupper($item->target_type) }}: {{ $item->target_name }}</div>
+                  </td>
+                  <td class="max-w-[320px] text-xs">
+                    <div><strong>Root Cause:</strong> {{ $item->root_cause ?? '-' }}</div>
+                    <div class="text-slate-600 mt-0.5"><strong>Tindakan:</strong> {{ $item->tindakan_perbaikan ?? '-' }}</div>
+                    @if($item->oldModemDetail || $item->newModemDetail)
+                      <div class="mt-1 text-indigo-700 font-medium">
+                        Ganti Perangkat: {{ $item->oldModemDetail?->serial_number ?? '-' }} &rarr; {{ $item->newModemDetail?->serial_number ?? '-' }}
+                      </div>
+                    @endif
+                    @if(!empty($item->material_digunakan))
+                      <div class="mt-0.5 text-slate-500">
+                        Material:
+                        @foreach($item->material_digunakan as $mat)
+                          <span class="inline-block bg-slate-100 px-1.5 py-0.5 rounded mr-1">{{ $mat['nama_perangkat'] ?? '-' }} ({{ $mat['qty'] ?? 0 }})</span>
+                        @endforeach
+                      </div>
+                    @endif
+                  </td>
+                  <td class="text-center">
+                    <span class="inline-flex rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">{{ $item->duration_label }}</span>
+                  </td>
+                  <td class="text-center">
+                    @if($item->foto_selesai)
+                      <a href="{{ asset($item->foto_selesai) }}" target="_blank" class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">
+                        <i class="bx bx-image"></i> Lihat Foto
+                      </a>
+                    @else
+                      <span class="text-xs text-slate-400">-</span>
+                    @endif
+                  </td>
+                  <td class="text-xs">
+                    <div class="font-semibold text-slate-700">{{ $item->closedBy->name ?? '-' }}</div>
+                    <div class="text-slate-400">{{ $item->closed_at?->translatedFormat('d M Y H:i') ?? '-' }}</div>
+                  </td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="5" class="px-4 py-10 text-center text-slate-400">Belum ada tiket infrastruktur yang selesai.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+        @if($infraSelesai->hasPages())
+          <div class="px-5 py-4 border-t border-slate-100">{!! $infraSelesai->links('pagination::bootstrap-5') !!}</div>
+        @endif
+      </div>
+
+      {{-- Tiket Infrastruktur Dibatalkan --}}
+      <div class="ti-surface-card">
+        <div class="ti-card-header">
+          <h4 class="ti-card-title">Tiket Infrastruktur Dibatalkan</h4>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="ti-table">
+            <thead>
+              <tr>
+                <th>Kode &amp; Perangkat</th>
+                <th>Alasan Batal</th>
+                <th>Dibatalkan Oleh</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse($infraBatal as $item)
+                <tr>
+                  <td>
+                    <div class="font-bold text-slate-800">{{ $item->kode_tiket }}</div>
+                    <div class="text-xs text-slate-500">{{ strtoupper($item->target_type) }}: {{ $item->target_name }}</div>
+                  </td>
+                  <td class="text-xs text-rose-700">{{ $item->alasan_batal ?? '-' }}</td>
+                  <td class="text-xs">
+                    <div class="font-semibold text-slate-700">{{ $item->cancelledBy->name ?? '-' }}</div>
+                    <div class="text-slate-400">{{ $item->cancelled_at?->translatedFormat('d M Y H:i') ?? '-' }}</div>
+                  </td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="3" class="px-4 py-10 text-center text-slate-400">Tidak ada tiket infrastruktur yang dibatalkan.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+        @if($infraBatal->hasPages())
+          <div class="px-5 py-4 border-t border-slate-100">{!! $infraBatal->links('pagination::bootstrap-5') !!}</div>
+        @endif
+      </div>
+
+      {{-- Modal Cancel Infra --}}
+      <div class="modal fade" id="cancelInfraModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+          <form id="cancelInfraForm" method="POST" action="" class="modal-content">
+            @csrf
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold">Batalkan Tiket <span id="cancelInfraKode"></span></h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <label class="form-label fw-semibold">Alasan Pembatalan <span class="text-danger">*</span></label>
+              <textarea name="alasan_batal" class="form-control" rows="3" required placeholder="Tuliskan alasan pembatalan tiket infrastruktur..."></textarea>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
+              <button type="submit" class="btn btn-danger btn-sm">Konfirmasi Batalkan</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    @else
     {{-- Tiket Open --}}
     <div class="bg-white rounded-2xl shadow-soft border border-slate-100 overflow-hidden">
       <div class="px-5 py-5 sm:px-7 sm:py-6 border-b border-slate-100">
@@ -508,8 +866,28 @@
         </div>
       @endif
     </div>
+    @endif
 
   </div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.btn-cancel-infra').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const id = this.getAttribute('data-id');
+        const kode = this.getAttribute('data-kode');
+        const form = document.getElementById('cancelInfraForm');
+        const label = document.getElementById('cancelInfraKode');
+        if (form && label) {
+          form.setAttribute('action', '/tiket-infra/' + id + '/cancel');
+          label.textContent = kode;
+          const modal = new bootstrap.Modal(document.getElementById('cancelInfraModal'));
+          modal.show();
+        }
+      });
+    });
+  });
+</script>
 @endsection
 
 <script>
