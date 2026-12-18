@@ -28,20 +28,93 @@ use App\Services\QontakServices;
 
 class SuperAdmin extends Controller
 {
-  public function index()
+  public function index(Request $request)
   {
-    $data = BeritaAcara::with([
-      'invoice:id,status_id',
-      'customer' => fn ($q) => $q->withTrashed()->with('paket:id,nama_paket'),
-    ])->orderBy('updated_at', 'desc')->get();
+    $search = mb_substr(trim((string) $request->query('search', '')), 0, 100);
+    $koneksi = in_array((string) $request->query('koneksi', ''), ['3', '9'], true) ? (string) $request->query('koneksi') : '';
+    $tagihan = in_array((string) $request->query('tagihan', ''), ['7', '8'], true) ? (string) $request->query('tagihan') : '';
+    $statusBa = in_array((string) $request->query('status_ba', ''), ['aktif', 'expired'], true) ? (string) $request->query('status_ba') : '';
+    $tanggalDari = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('tanggal_dari', '')) ? (string) $request->query('tanggal_dari') : '';
+    $tanggalSampai = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('tanggal_sampai', '')) ? (string) $request->query('tanggal_sampai') : '';
+    $perPageInput = (int) $request->query('per_page', 15);
+    $perPage = in_array($perPageInput, [15, 25, 50, 100], true) ? $perPageInput : 15;
+
+    $query = BeritaAcara::query()
+      ->select([
+        'BeritaAcara.id',
+        'BeritaAcara.customer_id',
+        'BeritaAcara.invoice_id',
+        'BeritaAcara.tanggal_ba',
+        'BeritaAcara.tanggal_selesai_ba',
+        'BeritaAcara.created_at',
+        'BeritaAcara.updated_at',
+      ])
+      ->with([
+        'invoice:id,status_id',
+        'customer' => fn ($q) => $q->withTrashed()
+          ->select(['id', 'nama_customer', 'alamat', 'paket_id', 'status_id', 'deleted_at'])
+          ->with('paket:id,nama_paket'),
+      ]);
+
+    if ($search !== '' || $koneksi !== '') {
+      $query->leftJoin('customer', 'customer.id', '=', 'BeritaAcara.customer_id');
+    }
+
+    if ($search !== '') {
+      $query->leftJoin('paket', 'paket.id', '=', 'customer.paket_id');
+      $like = '%' . addcslashes($search, '%_\\') . '%';
+      $query->where(function ($q) use ($like) {
+        $q->where('customer.nama_customer', 'like', $like)
+          ->orWhere('customer.alamat', 'like', $like)
+          ->orWhere('paket.nama_paket', 'like', $like);
+      });
+    }
+
+    if ($koneksi !== '') {
+      $query->where('customer.status_id', (int) $koneksi);
+    }
+
+    if ($tagihan !== '') {
+      $query->leftJoin('invoice', 'invoice.id', '=', 'BeritaAcara.invoice_id')
+        ->where('invoice.status_id', (int) $tagihan);
+    }
+
+    if ($statusBa === 'aktif') {
+      $today = now()->toDateString();
+      $query->where('BeritaAcara.tanggal_selesai_ba', '>=', $today);
+    } elseif ($statusBa === 'expired') {
+      $today = now()->toDateString();
+      $query->where(function ($q) use ($today) {
+        $q->whereNull('BeritaAcara.tanggal_selesai_ba')
+          ->orWhere('BeritaAcara.tanggal_selesai_ba', '')
+          ->orWhere('BeritaAcara.tanggal_selesai_ba', '<', $today);
+      });
+    }
+
+    if ($tanggalDari !== '') {
+      $query->where('BeritaAcara.tanggal_ba', '>=', $tanggalDari . ' 00:00:00');
+    }
+
+    if ($tanggalSampai !== '') {
+      $query->where('BeritaAcara.tanggal_ba', '<=', $tanggalSampai . ' 23:59:59');
+    }
+
+    $query->orderByDesc('BeritaAcara.created_at')->orderByDesc('BeritaAcara.id');
+
+    $data = $query->paginate($perPage)->withQueryString();
+
+    $hasActiveFilters = $search !== '' || $koneksi !== '' || $tagihan !== '' || $statusBa !== '' || $tanggalDari !== '' || $tanggalSampai !== '';
     $countCustomer = Customer::whereIn('status_id', [3, 9])->count();
-    $countBeritaAcara = $data->count();
+    $countBeritaAcara = $hasActiveFilters ? BeritaAcara::count() : $data->total();
+
     return view('SuperAdmin.payment.berita-acara', [
       'users' => auth()->user(),
       'roles' => auth()->user()->roles,
       'data' => $data,
       'countCustomer' => $countCustomer,
       'countBerita' => $countBeritaAcara,
+      'filters' => compact('search', 'koneksi', 'tagihan', 'statusBa', 'tanggalDari', 'tanggalSampai', 'perPage'),
+      'hasActiveFilters' => $hasActiveFilters,
     ]);
   }
 

@@ -282,26 +282,44 @@
     margin: 0;
   }
 
-  .ba-col-search { grid-column: span 5; }
-  .ba-col-koneksi { grid-column: span 3; }
-  .ba-col-tagihan { grid-column: span 3; }
-  .ba-col-reset { grid-column: span 1; }
+  .ba-col-search { grid-column: span 4; }
+  .ba-col-koneksi { grid-column: span 2; }
+  .ba-col-tagihan { grid-column: span 2; }
+  .ba-col-status-ba { grid-column: span 2; }
+  .ba-col-per-page { grid-column: span 2; }
+  .ba-col-date { grid-column: span 3; }
+  .ba-col-actions {
+    grid-column: span 6;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
 
   @media (max-width: 991.98px) {
     .ba-col-search { grid-column: span 12; }
-    .ba-col-koneksi { grid-column: span 5; }
-    .ba-col-tagihan { grid-column: span 5; }
-    .ba-col-reset { grid-column: span 2; }
+    .ba-col-koneksi { grid-column: span 6; }
+    .ba-col-tagihan { grid-column: span 6; }
+    .ba-col-status-ba { grid-column: span 6; }
+    .ba-col-per-page { grid-column: span 6; }
+    .ba-col-date { grid-column: span 6; }
+    .ba-col-actions {
+      grid-column: span 12;
+      justify-content: flex-start;
+    }
   }
 
   @media (max-width: 639.98px) {
     .ba-col-koneksi,
     .ba-col-tagihan,
-    .ba-col-reset {
+    .ba-col-status-ba,
+    .ba-col-per-page,
+    .ba-col-date,
+    .ba-col-actions {
       grid-column: span 12;
     }
-    .ba-col-reset .ba-btn {
-      width: 100%;
+    .ba-col-actions .ba-btn {
+      flex: 1 1 auto;
     }
   }
 
@@ -554,10 +572,68 @@
     margin-bottom: 0.45rem;
     display: block;
   }
+
+  .ba-pagination-bar {
+    padding: 0.9rem 1.35rem;
+    border-top: 1px solid var(--ba-border);
+    background: var(--ba-bg-subtle);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.8rem;
+    color: var(--ba-text-muted);
+  }
+
+  .ba-pagination-bar nav {
+    margin: 0;
+  }
+
+  .ba-pagination-bar .pagination {
+    margin-bottom: 0;
+    gap: 0.25rem;
+  }
+
+  .ba-pagination-bar .page-link {
+    border-radius: 8px;
+    border-color: var(--ba-border-strong);
+    color: var(--ba-text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.36rem 0.68rem;
+  }
+
+  .ba-pagination-bar .page-item.active .page-link {
+    background: var(--ba-accent);
+    border-color: var(--ba-accent);
+    color: #ffffff;
+  }
+
+  .ba-pagination-bar .page-link:hover {
+    background: var(--ba-accent-soft);
+    color: var(--ba-accent);
+    border-color: #c7d2fe;
+  }
 </style>
 @endsection
 
 @section('content')
+@php
+  $isPaginated = $data instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator;
+  $totalMatching = $isPaginated ? $data->total() : $data->count();
+  $startNumber = $isPaginated ? ($data->firstItem() ?? 1) : 1;
+  $filters = $filters ?? [
+    'search' => request('search', ''),
+    'koneksi' => request('koneksi', ''),
+    'tagihan' => request('tagihan', ''),
+    'statusBa' => request('status_ba', ''),
+    'tanggalDari' => request('tanggal_dari', ''),
+    'tanggalSampai' => request('tanggal_sampai', ''),
+    'perPage' => (int) request('per_page', 15),
+  ];
+  $hasActiveFilters = $hasActiveFilters ?? false;
+@endphp
 <div class="ba-page">
   {{-- Header Card --}}
   <div class="ba-header-card">
@@ -614,46 +690,98 @@
 
   {{-- Main Surface Card --}}
   <div class="ba-surface-card">
-    <div class="ba-filter-section">
+    <form method="GET" action="{{ route('berita-acara') }}" id="baFilterForm" class="ba-filter-section">
       <div class="ba-filter-grid">
         <div class="ba-field ba-col-search">
           <label for="searchInput">Cari Pelanggan / Alamat / Paket</label>
           <div class="ba-search-wrap">
             <i class="bx bx-search-alt ba-search-icon"></i>
-            <input type="text" class="ba-input ba-input--with-icon" id="searchInput" placeholder="Ketik nama pelanggan, alamat, atau paket...">
+            <input
+              type="text"
+              class="ba-input ba-input--with-icon"
+              id="searchInput"
+              name="search"
+              value="{{ $filters['search'] }}"
+              placeholder="Ketik nama pelanggan, alamat, atau paket..."
+            >
           </div>
         </div>
 
         <div class="ba-field ba-col-koneksi">
           <label for="filterKoneksi">Status Koneksi</label>
-          <select id="filterKoneksi" class="ba-select">
+          <select id="filterKoneksi" name="koneksi" class="ba-select">
             <option value="">Semua Status</option>
-            <option value="3">AKTIF</option>
-            <option value="9">BLOKIR</option>
+            <option value="3" @selected((string) $filters['koneksi'] === '3')>AKTIF</option>
+            <option value="9" @selected((string) $filters['koneksi'] === '9')>BLOKIR</option>
           </select>
         </div>
 
         <div class="ba-field ba-col-tagihan">
           <label for="filterTagihan">Status Tagihan</label>
-          <select id="filterTagihan" class="ba-select">
+          <select id="filterTagihan" name="tagihan" class="ba-select">
             <option value="">Semua Tagihan</option>
-            <option value="7">Belum Bayar</option>
-            <option value="8">Sudah Bayar</option>
+            <option value="7" @selected((string) $filters['tagihan'] === '7')>Belum Bayar</option>
+            <option value="8" @selected((string) $filters['tagihan'] === '8')>Sudah Bayar</option>
           </select>
         </div>
 
-        <div class="ba-field ba-col-reset">
-          <button class="ba-btn ba-btn--secondary" type="button" id="refreshBtn" title="Reset Filter">
-            <i class="bx bx-refresh"></i>
+        <div class="ba-field ba-col-status-ba">
+          <label for="filterStatusBa">Status BA</label>
+          <select id="filterStatusBa" name="status_ba" class="ba-select">
+            <option value="">Semua BA</option>
+            <option value="aktif" @selected((string) $filters['statusBa'] === 'aktif')>Aktif</option>
+            <option value="expired" @selected((string) $filters['statusBa'] === 'expired')>Expired</option>
+          </select>
+        </div>
+
+        <div class="ba-field ba-col-per-page">
+          <label for="filterPerPage">Per Halaman</label>
+          <select id="filterPerPage" name="per_page" class="ba-select">
+            @foreach ([15, 25, 50, 100] as $size)
+              <option value="{{ $size }}" @selected((int) $filters['perPage'] === $size)>{{ $size }} data</option>
+            @endforeach
+          </select>
+        </div>
+
+        <div class="ba-field ba-col-date">
+          <label for="filterTanggalDari">Tanggal Mulai Dari</label>
+          <input
+            type="date"
+            id="filterTanggalDari"
+            name="tanggal_dari"
+            class="ba-input"
+            value="{{ $filters['tanggalDari'] }}"
+          >
+        </div>
+
+        <div class="ba-field ba-col-date">
+          <label for="filterTanggalSampai">Tanggal Mulai Sampai</label>
+          <input
+            type="date"
+            id="filterTanggalSampai"
+            name="tanggal_sampai"
+            class="ba-input"
+            value="{{ $filters['tanggalSampai'] }}"
+          >
+        </div>
+
+        <div class="ba-col-actions">
+          <button class="ba-btn ba-btn--primary" type="submit">
+            <i class="bx bx-filter-alt"></i>
+            <span>Filter</span>
           </button>
+          <a href="{{ route('berita-acara') }}" class="ba-btn ba-btn--secondary" id="refreshBtn" title="Reset Filter">
+            <i class="bx bx-refresh"></i>
+            <span>Reset</span>
+          </a>
         </div>
       </div>
-    </div>
+    </form>
 
     <div class="ba-table-header">
       <div class="ba-table-title-group">
         <h5 class="ba-table-title">Daftar Berita Acara</h5>
-        <span class="ba-chip ba-tabular" id="visibleCountChip">{{ $data->count() }} data</span>
+        <span class="ba-chip ba-tabular" id="visibleCountChip">{{ number_format($totalMatching, 0, ',', '.') }} data</span>
       </div>
     </div>
 
@@ -672,16 +800,10 @@
           </tr>
         </thead>
         <tbody>
-          @php $no = 1; @endphp
           @forelse ($data as $item)
             @if($item->customer)
-              <tr
-                class="ba-data-row"
-                data-search="{{ strtolower(($item->customer->nama_customer ?? '') . ' ' . ($item->customer->alamat ?? '') . ' ' . ($item->customer->paket?->nama_paket ?? '')) }}"
-                data-koneksi="{{ $item->customer->status_id ?? '' }}"
-                data-tagihan="{{ $item->invoice?->status_id ?? '' }}"
-              >
-                <td class="ba-cell-center ba-tabular row-number">{{ $no++ }}</td>
+              <tr class="ba-data-row">
+                <td class="ba-cell-center ba-tabular row-number">{{ $startNumber + $loop->index }}</td>
                 <td>
                   <div class="ba-cust-name">{{ $item->customer->nama_customer ?? '-' }}</div>
                   <div class="ba-subtext">
@@ -741,6 +863,17 @@
         </tbody>
       </table>
     </div>
+
+    @if ($isPaginated && $totalMatching > 0)
+      <div class="ba-pagination-bar">
+        <div class="ba-tabular">
+          Menampilkan <strong>{{ number_format($data->firstItem(), 0, ',', '.') }}</strong>–<strong>{{ number_format($data->lastItem(), 0, ',', '.') }}</strong> dari <strong>{{ number_format($data->total(), 0, ',', '.') }}</strong> data
+        </div>
+        <div>
+          {{ $data->onEachSide(1)->links('pagination::bootstrap-5') }}
+        </div>
+      </div>
+    @endif
   </div>
 </div>
 @endsection
@@ -748,42 +881,8 @@
 @section('page-script')
 <script>
   $(document).ready(function() {
-    function applyFilters() {
-      const searchTerm = String($('#searchInput').val() || '').toLowerCase().trim();
-      const koneksiFilter = String($('#filterKoneksi').val() || '');
-      const tagihanFilter = String($('#filterTagihan').val() || '');
-      let visibleCount = 0;
-
-      $('#beritaAcaraTable tbody tr.ba-data-row').each(function() {
-        const row = $(this);
-        const searchData = String(row.data('search') || '');
-        const koneksi = String(row.data('koneksi') || '');
-        const tagihan = String(row.data('tagihan') || '');
-
-        const matchSearch = searchTerm === '' || searchData.includes(searchTerm);
-        const matchKoneksi = koneksiFilter === '' || koneksi === koneksiFilter;
-        const matchTagihan = tagihanFilter === '' || tagihan === tagihanFilter;
-
-        if (matchSearch && matchKoneksi && matchTagihan) {
-          row.show();
-          visibleCount++;
-          row.find('.row-number').text(visibleCount);
-        } else {
-          row.hide();
-        }
-      });
-
-      $('#visibleCountChip').text(visibleCount + ' data');
-    }
-
-    $('#searchInput').on('input keyup', applyFilters);
-    $('#filterKoneksi, #filterTagihan').on('change', applyFilters);
-
-    $('#refreshBtn').on('click', function() {
-      $('#searchInput').val('');
-      $('#filterKoneksi').val('');
-      $('#filterTagihan').val('');
-      applyFilters();
+    $('#filterKoneksi, #filterTagihan, #filterStatusBa, #filterPerPage').on('change', function() {
+      $('#baFilterForm').trigger('submit');
     });
 
     $('[data-bs-toggle="tooltip"]').tooltip();
