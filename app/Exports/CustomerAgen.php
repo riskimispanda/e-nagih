@@ -124,13 +124,14 @@ class CustomerAgen implements FromCollection, WithMapping, WithHeadings, WithSty
                 }
             }
 
-            // Hitung total keseluruhan dengan nilai default
-            $tagihan = $invoice->tagihan ?? 0;
-            $tambahan = $invoice->tambahan ?? 0;
-            $tunggakan = $invoice->tunggakan ?? 0;
-            $saldo = $invoice->saldo ?? 0;
+            // Hitung total keseluruhan dengan nilai default & potongan diskon
+            $tagihan = (float) ($invoice->tagihan ?? 0);
+            $diskonNominal = (float) ($invoice->diskon_nominal ?? 0);
+            $tambahan = (float) ($invoice->tambahan ?? 0);
+            $tunggakan = (float) ($invoice->tunggakan ?? 0);
+            $saldo = (float) ($invoice->saldo ?? 0);
 
-            $totalKeseluruhan = $tagihan + $tambahan + $tunggakan - $saldo;
+            $totalKeseluruhan = max($tagihan - $diskonNominal + $tambahan + $tunggakan - $saldo, 0);
 
             // Tandai customer yang sudah dihapus
             $namaCustomer = '-';

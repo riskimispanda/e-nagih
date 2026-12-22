@@ -2420,7 +2420,7 @@ class KeuanganController extends Controller
       $totalPaid = $allFilteredInvoices
         ->where('status.nama_status', 'Sudah Bayar')
         ->sum(function ($invoice) {
-          return floatval($invoice->tagihan ?? 0) + floatval($invoice->tambahan ?? 0);
+          return $invoice->net_tagihan;
         });
 
       // Hitung TOTAL BELUM BAYAR: HANYA dari pelanggan yang masih aktif
@@ -2431,7 +2431,7 @@ class KeuanganController extends Controller
           return $invoice->customer && !$invoice->customer->trashed();
         })
         ->sum(function ($invoice) {
-          return floatval($invoice->tagihan ?? 0) + floatval($invoice->tambahan ?? 0);
+          return $invoice->net_tagihan;
         });
 
       // Hitung TOTAL KESELURUHAN: Dari semua invoice yang ditampilkan (sudah bayar + belum bayar dari user aktif)
@@ -2495,12 +2495,21 @@ class KeuanganController extends Controller
           $buktiLink = '<a href="' . asset('storage/' . $latestPembayaran->bukti_bayar) . '" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Lihat Bukti"><i class="bx bx-info-circle text-info"></i></a>';
         }
 
+        $diskonNominal = (float) ($invoice->diskon_nominal ?? 0);
+        $diskonPersen = (float) ($invoice->diskon_persen ?? 0);
+        $diskonPersenLabel = rtrim(rtrim(number_format($diskonPersen, 2, '.', ''), '0'), '.');
+        $totalNet = $invoice->net_tagihan;
+        $tagihanHtml = '<div class="fw-bold">Rp ' . number_format($totalNet, 0, ',', '.') . '</div>';
+        if ($diskonNominal > 0) {
+          $tagihanHtml .= '<div class="mt-1"><span class="dp-adj-pill dp-adj-pill--discount">-Diskon ' . $diskonPersenLabel . '% (Rp ' . number_format($diskonNominal, 0, ',', '.') . ')</span></div>';
+        }
+
         $data[] = [
           $rowNumber++,
           $invoice->customer->nama_customer,
           $invoice->customer->alamat,
           $statusBadge,
-          'Rp ' . number_format($invoice->tagihan ?? 0, 0, ',', '.'),
+          $tagihanHtml,
           $jatuhTempo,
           $latestPembayaran ? '<span class="badge bg-info">' . $latestPembayaran->metode_bayar . '</span>' : '-',
           $latestPembayaran ? '<span class="badge bg-info">' . Carbon::parse($latestPembayaran->tanggal_bayar)->format('d-m-Y H:i:s') . '</span>' : '-',
@@ -2733,7 +2742,7 @@ class KeuanganController extends Controller
     $totalPaid = $allInvoices
       ->where('status.nama_status', 'Sudah Bayar')
       ->sum(function ($invoice) {
-        return floatval($invoice->tagihan ?? 0) + floatval($invoice->tambahan ?? 0);
+        return $invoice->net_tagihan;
       });
 
     // HITUNG TOTAL UNPAID: HANYA customer aktif yang belum bayar (exclude customer deleted)
@@ -2744,13 +2753,13 @@ class KeuanganController extends Controller
         return $invoice->customer && !$invoice->customer->trashed();
       })
       ->sum(function ($invoice) {
-        return floatval($invoice->tagihan ?? 0) + floatval($invoice->tambahan ?? 0);
+        return $invoice->net_tagihan;
       });
 
     // HITUNG TOTAL AMOUNT: semua yang seharusnya ditampilkan
     $totalAmount = $allInvoices
       ->sum(function ($invoice) {
-        return floatval($invoice->tagihan ?? 0) + floatval($invoice->tambahan ?? 0);
+        return $invoice->net_tagihan;
       });
 
     // Hitung khusus untuk customer yang sudah dihapus dan sudah bayar
@@ -2762,7 +2771,7 @@ class KeuanganController extends Controller
       });
 
     $totalDeletedPaid = $deletedCustomersPaid->sum(function ($invoice) {
-      return floatval($invoice->tagihan ?? 0) + floatval($invoice->tambahan ?? 0);
+      return $invoice->net_tagihan;
     });
 
     $countDeletedPaid = $deletedCustomersPaid->count();

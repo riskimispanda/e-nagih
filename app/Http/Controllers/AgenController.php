@@ -51,6 +51,7 @@ class AgenController extends Controller
     // Query dari Invoice sebagai basis
     $query = Invoice::with([
       'status',
+      'paket',
       'pembayaran.user',
       'customer' => function ($q) {
         $q->withTrashed()->with('paket');
@@ -96,6 +97,7 @@ class AgenController extends Controller
           $subQ->where('nama_customer', 'like', '%' . $searchTerm . '%')
             ->orWhere('alamat', 'like', '%' . $searchTerm . '%')
             ->orWhere('no_hp', 'like', '%' . $searchTerm . '%')
+            ->orWhere('usersecret', 'like', '%' . $searchTerm . '%')
             ->orWhereHas('paket', function ($paketQuery) use ($searchTerm) {
               $paketQuery->where('nama_paket', 'like', '%' . $searchTerm . '%');
             });
@@ -294,7 +296,8 @@ class AgenController extends Controller
       $invoicesQuery->whereHas('customer', function ($q) use ($searchTerm) {
         $q->where('nama_customer', 'like', '%' . $searchTerm . '%')
           ->orWhere('alamat', 'like', '%' . $searchTerm . '%')
-          ->orWhere('no_hp', 'like', '%' . $searchTerm . '%');
+          ->orWhere('no_hp', 'like', '%' . $searchTerm . '%')
+          ->orWhere('usersecret', 'like', '%' . $searchTerm . '%');
       });
     }
 
@@ -324,11 +327,7 @@ class AgenController extends Controller
       if (!$invoice->customer)
         continue;
 
-      $tagihan = floatval($invoice->tagihan ?? 0);
-      $tambahan = floatval($invoice->tambahan ?? 0);
-      $tunggakan = floatval($invoice->tunggakan ?? 0);
-      $saldo = floatval($invoice->saldo ?? 0);
-      $invoiceTotal = $tagihan + $tambahan + $tunggakan - $saldo;
+      $invoiceTotal = $invoice->net_tagihan;
 
       $isPaid = $invoice->status && $invoice->status->nama_status == 'Sudah Bayar';
       $isDeleted = $invoice->customer->trashed();
@@ -379,11 +378,14 @@ class AgenController extends Controller
 
     DB::beginTransaction();
     try {
+      $customer = $invoice->customer;
       $pilihan = $request->input('bayar', []);
       $gunakanSaldo = $request->has('saldo');
 
       // ====== Hitung Nominal ======
-      $bayarTagihan = in_array('tagihan', $pilihan) ? $invoice->tagihan : 0;
+      $diskonNominal = (float) ($invoice->diskon_nominal ?? 0);
+      $tagihanSetelahDiskon = $invoice->tagihan_setelah_diskon;
+      $bayarTagihan = in_array('tagihan', $pilihan) ? $tagihanSetelahDiskon : 0;
       $bayarTambahan = in_array('tambahan', $pilihan) ? $invoice->tambahan : 0;
       $bayarTunggakan = in_array('tunggakan', $pilihan) ? $invoice->tunggakan : 0;
 
@@ -424,7 +426,10 @@ class AgenController extends Controller
       if ($saldoTerpakai > 0)
         $keteranganArr[] = "pakai saldo";
 
-      $keteranganPembayaran = "Pembayaran " . implode(", ", $keteranganArr) .
+      $tipePembayaran = $diskonNominal > 0 ? Pembayaran::TIPE_DISKON : Pembayaran::TIPE_REGULER;
+      $tipePembayaranLabel = $tipePembayaran === Pembayaran::TIPE_DISKON ? 'Diskon' : 'Reguler';
+
+      $keteranganPembayaran = "Pembayaran " . $tipePembayaranLabel . " - " . implode(", ", $keteranganArr) .
         " dari " . auth()->user()->name .
         " untuk " . $invoice->customer->nama_customer;
 
@@ -439,7 +444,7 @@ class AgenController extends Controller
         'user_id' => auth()->id(),
         'bukti_bayar' => $buktiPath,
         'saldo' => $saldoBaru,
-        'tipe_pembayaran' => 'reguler'
+        'tipe_pembayaran' => $tipePembayaran,
       ]);
 
       // Notifikasi
@@ -476,10 +481,11 @@ class AgenController extends Controller
         $merchant = 'INV-' . $customer->id . '-' . time();
 
         if (!$sudahAda) {
-          Invoice::create([
+          $nextTagihanPokok = (float) ($customer->paket->harga ?? 0);
+          Invoice::create(array_merge([
             'customer_id' => $invoice->customer_id,
             'paket_id' => $customer->paket_id,
-            'tagihan' => $customer->paket->harga,
+            'tagihan' => $nextTagihanPokok,
             'tambahan' => $newTambahan,
             'tunggakan' => $newTunggakan,
             'saldo' => $saldoBaru,
@@ -489,7 +495,7 @@ class AgenController extends Controller
             'updated_at' => $tanggalAwal,
             'jatuh_tempo' => $tanggalJatuhTempo,
             'tanggal_blokir' => $invoice->tanggal_blokir,
-          ]);
+          ], Invoice::buildDiscountAttributes($customer, $nextTagihanPokok)));
         }
       }
 
@@ -547,7 +553,8 @@ class AgenController extends Controller
       $query->where(function ($q) use ($search) {
         $q->where('nama_customer', 'like', "%{$search}%")
           ->orWhere('alamat', 'like', "%{$search}%")
-          ->orWhere('no_hp', 'like', "%{$search}%");
+          ->orWhere('no_hp', 'like', "%{$search}%")
+          ->orWhere('usersecret', 'like', "%{$search}%");
       });
     }
 

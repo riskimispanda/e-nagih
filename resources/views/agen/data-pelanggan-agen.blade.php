@@ -1,993 +1,1263 @@
 @extends('layouts.contentNavbarLayout')
 @section('title', 'Data Pelanggan Agen')
 
-{{-- DataTables CSS --}}
-<link rel="stylesheet" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.min.css">
-<link rel="stylesheet" href="https://cdn.datatables.net/responsive/3.0.3/css/responsive.dataTables.min.css">
+@section('page-style')
+  <style>
+    :root {
+      --dp-bg-card: #ffffff;
+      --dp-bg-subtle: #f8fafc;
+      --dp-border: #e2e8f0;
+      --dp-border-strong: #cbd5e1;
+      --dp-text-primary: #0f172a;
+      --dp-text-secondary: #334155;
+      --dp-text-muted: #475569;
+      --dp-accent: #4338ca;
+      --dp-accent-hover: #3730a3;
+      --dp-accent-soft: #eef2ff;
+      --dp-success-bg: #ecfdf5;
+      --dp-success-border: #a7f3d0;
+      --dp-success-text: #047857;
+      --dp-warn-bg: #fffbeb;
+      --dp-warn-border: #fde68a;
+      --dp-warn-text: #92400e;
+      --dp-danger-bg: #fff1f2;
+      --dp-danger-border: #fecdd3;
+      --dp-danger-text: #be123c;
+      --dp-radius-lg: 16px;
+      --dp-radius-md: 12px;
+      --dp-radius-sm: 8px;
+      --dp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
 
-<style>
-  /* DataTable-style Pagination */
-  .datatable-pagination-wrapper {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1.25rem 0;
-    flex-wrap: wrap;
-    gap: 1rem;
-  }
-
-  .datatable-info {
-    color: #6c757d;
-    font-size: 0.875rem;
-  }
-
-  .datatable-info strong {
-    color: #495057;
-    font-weight: 600;
-  }
-
-  .datatable-pagination {
-    display: flex;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    gap: 0.25rem;
-  }
-
-  .datatable-pagination .page-item {
-    margin: 0;
-  }
-
-  .datatable-pagination .page-link {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid #dee2e6;
-    border-radius: 0.375rem;
-    color: #495057;
-    background-color: #fff;
-    transition: all 0.2s ease;
-    font-size: 0.875rem;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 38px;
-    text-decoration: none;
-  }
-
-  .datatable-pagination .page-link:hover {
-    background-color: #f8f9fa;
-    border-color: #667eea;
-    color: #667eea;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  }
-
-  .datatable-pagination .page-item.active .page-link {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border-color: #667eea;
-    color: #fff;
-    font-weight: 600;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
-  }
-
-  .datatable-pagination .page-item.disabled .page-link {
-    background-color: #f8f9fa;
-    border-color: #dee2e6;
-    color: #adb5bd;
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
-
-  .datatable-pagination .page-link i {
-    font-size: 1.1rem;
-  }
-
-  /* Table Controls Section */
-  .table-controls {
-    background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
-    border-radius: 0.75rem;
-    padding: 1rem 1.5rem;
-    margin-bottom: 1rem;
-    border: 1px solid #e9ecef;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-  }
-
-  .table-controls .controls-left {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-
-  .table-controls .badge {
-    font-size: 0.8rem;
-    padding: 0.5rem 0.75rem;
-    font-weight: 600;
-  }
-
-  /* Responsive Pagination */
-  @media (max-width: 576px) {
-    .datatable-pagination-wrapper {
+    .dp-page {
+      display: flex;
       flex-direction: column;
-      align-items: stretch;
-      padding: 1rem 0;
-      gap: 0.75rem;
+      gap: 1.25rem;
+      color: var(--dp-text-primary);
     }
 
-    .datatable-info {
-      width: 100%;
-      text-align: center;
-      font-size: 0.8rem;
+    .dp-tabular {
+      font-variant-numeric: tabular-nums;
     }
 
-    .datatable-pagination {
-      width: 100%;
+    .dp-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Header Card */
+    .dp-header-card {
+      background: var(--dp-bg-card);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      padding: 1.25rem 1.5rem;
+      box-shadow: var(--dp-shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .dp-header-main {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.9rem;
+      min-width: 0;
+    }
+
+    .dp-header-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--dp-radius-md);
+      background: var(--dp-accent-soft);
+      color: var(--dp-accent);
+      display: inline-flex;
+      align-items: center;
       justify-content: center;
+      font-size: 1.35rem;
+      flex-shrink: 0;
+    }
+
+    .dp-breadcrumb {
+      display: flex;
       flex-wrap: wrap;
-      gap: 0.15rem;
+      align-items: center;
+      gap: 0.35rem;
+      list-style: none;
+      margin: 0 0 0.25rem;
+      padding: 0;
+      font-size: 0.74rem;
+      color: var(--dp-text-muted);
     }
 
-    .datatable-pagination .page-link {
-      padding: 0.35rem 0.5rem;
-      min-width: 32px;
+    .dp-breadcrumb a {
+      color: var(--dp-text-muted);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .dp-breadcrumb a:hover {
+      color: var(--dp-accent);
+    }
+
+    .dp-breadcrumb-sep {
+      color: #94a3b8;
+    }
+
+    .dp-page-title {
+      font-size: 1.3rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--dp-text-primary);
+      margin: 0;
+      line-height: 1.25;
+    }
+
+    .dp-page-subtitle {
+      font-size: 0.84rem;
+      color: var(--dp-text-muted);
+      margin: 0.25rem 0 0;
+      line-height: 1.45;
+    }
+
+    /* Unified Button System */
+    .dp-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      min-height: 36px;
+      padding: 0.45rem 0.9rem;
+      border-radius: 10px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      line-height: 1.2;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .dp-btn:focus-visible {
+      outline: 3px solid var(--dp-accent);
+      outline-offset: 2px;
+    }
+
+    .dp-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .dp-btn--primary {
+      background: var(--dp-accent);
+      border-color: var(--dp-accent);
+      color: #ffffff;
+    }
+
+    .dp-btn--primary:hover:not(:disabled) {
+      background: var(--dp-accent-hover);
+      border-color: var(--dp-accent-hover);
+      color: #ffffff;
+    }
+
+    .dp-btn--secondary {
+      background: #ffffff;
+      border-color: var(--dp-border-strong);
+      color: var(--dp-text-secondary);
+    }
+
+    .dp-btn--secondary:hover:not(:disabled) {
+      background: var(--dp-bg-subtle);
+      color: var(--dp-text-primary);
+    }
+
+    .dp-btn--sm {
+      min-height: 32px;
+      padding: 0.35rem 0.7rem;
+      font-size: 0.76rem;
+      border-radius: 8px;
+    }
+
+    /* 3 Symmetrical KPI Cards */
+    .dp-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    @media (max-width: 991.98px) {
+      .dp-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 575.98px) {
+      .dp-kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-kpi-card {
+      background: var(--dp-bg-card);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      padding: 1.05rem 1.2rem;
+      box-shadow: var(--dp-shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.65rem;
+      min-height: 128px;
+    }
+
+    .dp-kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .dp-kpi-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--dp-text-muted);
+    }
+
+    .dp-kpi-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+
+    .dp-kpi-icon--emerald {
+      background: var(--dp-success-bg);
+      color: var(--dp-success-text);
+    }
+
+    .dp-kpi-icon--rose {
+      background: var(--dp-danger-bg);
+      color: var(--dp-danger-text);
+    }
+
+    .dp-kpi-icon--indigo {
+      background: var(--dp-accent-soft);
+      color: var(--dp-accent);
+    }
+
+    .dp-kpi-value {
+      font-size: 1.38rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--dp-text-primary);
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    .dp-kpi-meta {
       font-size: 0.75rem;
+      color: var(--dp-text-muted);
+      line-height: 1.35;
+      margin-top: 0.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
     }
 
-    .datatable-pagination .page-link i {
-      font-size: 0.9rem;
+    .dp-kpi-progress {
+      height: 5px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      margin-top: 0.5rem;
+      overflow: hidden;
     }
 
-    /* Hide some page numbers on very small screens */
-    .datatable-pagination .page-item:not(.active):not(:first-child):not(:last-child):not(:nth-child(2)):not(:nth-last-child(2)) {
-      display: none;
-    }
-  }
-
-  @media (max-width: 768px) {
-    .datatable-pagination-wrapper {
-      padding: 1rem 0.5rem;
+    /* Main Workspace Surface */
+    .dp-surface-card {
+      background: var(--dp-bg-card);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      box-shadow: var(--dp-shadow-sm);
+      overflow: hidden;
     }
 
-    .datatable-pagination {
+    /* Filter Toolbar */
+    .dp-filter-section {
+      display: block;
+      padding: 1.15rem 1.35rem 1rem;
+      border-bottom: 1px solid var(--dp-border);
+      background: var(--dp-bg-subtle);
+    }
+
+    .dp-filter-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 0.75rem;
+      align-items: end;
+    }
+
+    .dp-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      min-width: 0;
+    }
+
+    .dp-field label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--dp-text-secondary);
+      margin: 0;
+    }
+
+    .dp-col-search { grid-column: span 4; }
+    .dp-col-status { grid-column: span 2; }
+    .dp-col-bulan { grid-column: span 2; }
+    .dp-col-tahun { grid-column: span 2; }
+    .dp-col-reset { grid-column: span 2; }
+
+    @media (max-width: 1199.98px) {
+      .dp-col-search { grid-column: span 6; }
+      .dp-col-status { grid-column: span 6; }
+      .dp-col-bulan { grid-column: span 4; }
+      .dp-col-tahun { grid-column: span 4; }
+      .dp-col-reset { grid-column: span 4; }
+    }
+
+    @media (max-width: 639.98px) {
+      .dp-col-search,
+      .dp-col-status,
+      .dp-col-bulan,
+      .dp-col-tahun,
+      .dp-col-reset {
+        grid-column: span 12;
+      }
+      .dp-col-reset .dp-btn {
+        width: 100%;
+      }
+    }
+
+    .dp-input,
+    .dp-select {
+      width: 100%;
+      min-height: 38px;
+      padding: 0.42rem 0.7rem;
+      border-radius: 9px;
+      border: 1px solid var(--dp-border-strong);
+      background: #ffffff;
+      color: var(--dp-text-primary);
+      font-size: 0.8125rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .dp-input:focus,
+    .dp-select:focus {
+      outline: none;
+      border-color: var(--dp-accent);
+      box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.14);
+    }
+
+    .dp-search-wrap {
+      position: relative;
+    }
+
+    .dp-search-icon {
+      position: absolute;
+      inset-inline-start: 0.7rem;
+      inset-block-start: 50%;
+      transform: translateY(-50%);
+      color: var(--dp-text-muted);
+      font-size: 1rem;
+      pointer-events: none;
+    }
+
+    .dp-input--with-icon {
+      padding-inline-start: 2.15rem;
+    }
+
+    .dp-search-hint {
+      margin-top: 0.7rem;
+      display: flex;
       flex-wrap: wrap;
-      gap: 0.2rem;
-    }
-
-    .datatable-pagination .page-link {
-      padding: 0.4rem 0.65rem;
-      min-width: 36px;
-      font-size: 0.8rem;
-    }
-  }
-
-
-  <style>.search-highlight {
-    background-color: #fff3cd;
-    padding: 2px 4px;
-    border-radius: 3px;
-  }
-
-  .modern-table {
-    border-radius: 0.5rem;
-    overflow: hidden;
-    box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
-    background: white;
-  }
-
-  .modern-table thead th {
-    background: linear-gradient(135deg, #1f2937 0%, #374151 100%) !important;
-    border: none;
-    font-weight: 600;
-    text-transform: uppercase;
-    font-size: 0.85rem;
-    letter-spacing: 0.5px;
-    padding: 1rem 0.75rem !important;
-    white-space: nowrap;
-    position: sticky;
-    top: 0;
-    z-index: 10;
-  }
-
-  .modern-table tbody tr {
-    transition: all 0.2s ease;
-    border-bottom: 1px solid #f3f4f6;
-  }
-
-  .modern-table tbody tr:hover {
-    background-color: #f8f9fa;
-    transform: translateX(2px);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  }
-
-  .modern-table tbody td {
-    padding: 0.875rem 0.75rem;
-    vertical-align: middle;
-  }
-
-  .status-badge {
-    font-size: 0.75rem;
-    font-weight: 600;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.5rem;
-    display: inline-block;
-    min-width: 90px;
-    text-align: center;
-  }
-
-  .search-container {
-    background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
-    border-radius: 0.75rem;
-    padding: 1.5rem;
-    margin-bottom: 1.5rem;
-    border: 1px solid #e9ecef;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-  }
-
-  .input-group .btn {
-    border-color: #ced4da;
-  }
-
-  .input-group .input-group-text {
-    background-color: #e9ecef;
-    border-color: #ced4da;
-    color: #6c757d;
-  }
-
-  .form-select:focus,
-  .form-control:focus {
-    border-color: #667eea;
-    box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
-  }
-
-  .filter-active {
-    border-color: #667eea !important;
-    background-color: #f8f9ff !important;
-  }
-
-  #filterIndicator {
-    animation: pulse 2s infinite;
-  }
-
-  @keyframes pulse {
-    0% {
-      opacity: 1;
-    }
-
-    50% {
-      opacity: 0.7;
-    }
-
-    100% {
-      opacity: 1;
-    }
-  }
-
-  .customer-row {
-    border-left: 3px solid transparent;
-    transition: all 0.2s ease;
-  }
-
-  .customer-row[data-status-tagihan="Sudah Bayar"] {
-    background-color: #f8fff8;
-    border-left-color: #28a745;
-  }
-
-  .customer-row[data-status-tagihan="Belum Bayar"] {
-    background-color: #fff8f8;
-    border-left-color: #dc3545;
-  }
-
-  .customer-row:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-  }
-
-  .invoice-overdue {
-    animation: blink 2s infinite;
-  }
-
-  @keyframes blink {
-
-    0%,
-    50% {
-      opacity: 1;
-    }
-
-    51%,
-    100% {
-      opacity: 0.7;
-    }
-  }
-
-  /* Statistics Cards Styling */
-  .statistics-card {
-    transition: all 0.3s ease;
-    border-radius: 0.75rem;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
-  }
-
-  .statistics-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
-  }
-
-  .statistics-card .card-body {
-    padding: 1.5rem;
-  }
-
-  .statistics-card .avatar-initial {
-    width: 3rem;
-    height: 3rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .statistics-card .avatar-initial i {
-    font-size: 1.5rem;
-  }
-
-  .statistics-card h4 {
-    font-size: 1.75rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-  }
-
-  .statistics-card .progress {
-    background-color: rgba(0, 0, 0, 0.1);
-  }
-
-  .statistics-card .progress-bar {
-    transition: width 0.6s ease;
-  }
-
-  /* Month filter styling */
-  #bulan {
-    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m1 6 7 7 7-7'/%3e%3c/svg%3e");
-  }
-
-  #bulan option {
-    padding: 0.5rem;
-    font-size: 0.9rem;
-  }
-
-  .month-with-data {
-    font-weight: 600;
-    background-color: #f8fff8;
-  }
-
-  .month-no-data {
-    color: #6c757d;
-    background-color: #f8f9fa;
-  }
-
-  .month-indicator {
-    font-size: 0.8rem;
-    margin-top: 0.25rem;
-    padding: 0.25rem 0.5rem;
-    border-radius: 0.25rem;
-    background-color: #f8f9fa;
-    border: 1px solid #e9ecef;
-  }
-
-  /* Modal Konfirmasi Pembayaran Styling */
-  .modal-content {
-    border-radius: 0.75rem;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-  }
-
-  .modal-header {
-    background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-    color: white;
-    border-radius: 0.75rem 0.75rem 0 0;
-  }
-
-  .modal-header .modal-title {
-    color: white;
-  }
-
-  .modal-header .btn-close {
-    filter: invert(1);
-  }
-
-  .payment-info-card {
-    background: linear-gradient(135deg, #e3f2fd 0%, #f3e5f5 100%);
-    border-radius: 0.5rem;
-    padding: 1rem;
-    border: 1px solid #e1f5fe;
-  }
-
-  .total-payment {
-    background: linear-gradient(135deg, #e8f5e8 0%, #f0fff0 100%);
-    border: 2px solid #28a745;
-    border-radius: 0.5rem;
-    padding: 0.75rem;
-  }
-
-  .form-control:focus {
-    border-color: #28a745;
-    box-shadow: 0 0 0 0.2rem rgba(40, 167, 69, 0.25);
-  }
-
-  .form-select:focus {
-    border-color: #28a745;
-    box-shadow: 0 0 0 0.2rem rgba(40, 167, 69, 0.25);
-  }
-
-  /* Styling untuk customer yang di-soft delete */
-  .customer-deleted {
-    background: linear-gradient(45deg, #fff3f3 0%, #fff8f8 100%) !important;
-    position: relative;
-  }
-
-  .customer-deleted .customer-name,
-  .customer-deleted .customer-address,
-  .customer-deleted .nomor-hp {
-    opacity: 0.7;
-    text-decoration: line-through;
-  }
-
-  .deleted-badge {
-    background-color: #dc3545 !important;
-    color: white !important;
-  }
-
-  /* Enhanced Filter Styling */
-  .form-group {
-    position: relative;
-  }
-
-  .form-group .form-label {
-    color: #495057;
-    font-size: 0.875rem;
-    margin-bottom: 0.5rem;
-    display: flex;
-    align-items: center;
-    font-weight: 500;
-  }
-
-  .form-group .form-label i {
-    font-size: 1rem;
-    color: #667eea;
-    margin-right: 0.25rem;
-  }
-
-  .form-group .form-select {
-    border-radius: 0.5rem;
-    border: 1px solid #ced4da;
-    transition: all 0.3s ease;
-    background-color: #fff;
-    padding: 0.75rem 1rem;
-    font-size: 0.9rem;
-  }
-
-  .form-group .form-select:hover {
-    border-color: #667eea;
-    box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.1);
-  }
-
-  .form-group .form-select:focus {
-    border-color: #667eea;
-    box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
-  }
-
-  .month-indicator {
-    background-color: #f8f9fa;
-    border-radius: 0.375rem;
-    padding: 0.75rem;
-    border: 1px solid #e9ecef;
-    font-size: 0.8rem;
-  }
-
-  .month-indicator .border-top {
-    border-color: #dee2e6 !important;
-  }
-
-  /* Responsive adjustments */
-  @media (max-width: 768px) {
-    .form-group .form-label {
-      font-size: 0.8rem;
-    }
-
-    .form-group .form-select {
-      padding: 0.625rem 0.875rem;
-      font-size: 0.85rem;
-    }
-
-    .month-indicator {
-      padding: 0.5rem;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
       font-size: 0.75rem;
+      color: var(--dp-text-muted);
+      line-height: 1.45;
     }
 
-    .modern-table thead th {
+    /* Table Header & Toolbar */
+    .dp-table-header {
+      padding: 1rem 1.35rem;
+      border-bottom: 1px solid var(--dp-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #ffffff;
+    }
+
+    .dp-table-title-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .dp-table-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--dp-text-primary);
+      margin: 0;
+    }
+
+    .dp-estimasi-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.28rem 0.7rem;
+      border-radius: 999px;
+      background: var(--dp-accent-soft);
+      border: 1px solid #c7d2fe;
+      color: var(--dp-accent);
       font-size: 0.75rem;
-      padding: 0.75rem 0.5rem !important;
+      font-weight: 700;
     }
 
-    .modern-table tbody td {
-      padding: 0.75rem 0.5rem;
+    .dp-entries-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.78rem;
+      color: var(--dp-text-muted);
+    }
+
+    .dp-entries-select {
+      min-height: 34px;
+      padding: 0.25rem 1.8rem 0.25rem 0.65rem;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border-strong);
+      background-color: #ffffff;
+      color: var(--dp-text-primary);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    /* Data Table */
+    .dp-table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+    }
+
+    .dp-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin: 0;
+      font-size: 0.825rem;
+    }
+
+    .dp-table thead th {
+      background: var(--dp-bg-subtle);
+      color: var(--dp-text-muted);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.8rem 0.9rem;
+      border-bottom: 1px solid var(--dp-border);
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    .dp-table thead th.dp-align-end {
+      text-align: right;
+    }
+
+    .dp-table thead th.dp-align-center {
+      text-align: center;
+    }
+
+    .dp-table tbody tr.dp-main-row th,
+    .dp-table tbody tr.dp-main-row td {
+      padding: 0.85rem 0.9rem;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+      background: #ffffff;
+      color: var(--dp-text-primary);
+      font-weight: 400;
+    }
+
+    .dp-table tbody tr.dp-main-row:hover th,
+    .dp-table tbody tr.dp-main-row:hover td {
+      background: #f8fafc;
+    }
+
+    .dp-table tbody tr.dp-row-trashed th,
+    .dp-table tbody tr.dp-row-trashed td {
+      background: #fff7f7;
+    }
+
+    .dp-table tbody tr.dp-row-trashed:hover th,
+    .dp-table tbody tr.dp-row-trashed:hover td {
+      background: #ffefef;
+    }
+
+    .dp-cell-center {
+      text-align: center;
+    }
+
+    .dp-cust-name {
+      font-weight: 700;
+      color: var(--dp-text-primary);
+      font-size: 0.84rem;
+      line-height: 1.3;
+    }
+
+    .dp-subtext {
+      font-size: 0.74rem;
+      color: var(--dp-text-muted);
+      margin-top: 0.15rem;
+      line-height: 1.35;
+    }
+
+    /* Adjustment Pills */
+    .dp-adj-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      margin-top: 0.3rem;
+    }
+
+    .dp-adj-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.12rem 0.45rem;
+      border-radius: 6px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      line-height: 1.25;
+      border: 1px solid transparent;
+    }
+
+    .dp-adj-pill--add {
+      background: var(--dp-warn-bg);
+      border-color: var(--dp-warn-border);
+      color: var(--dp-warn-text);
+    }
+
+    .dp-adj-pill--arrears {
+      background: var(--dp-danger-bg);
+      border-color: var(--dp-danger-border);
+      color: var(--dp-danger-text);
+    }
+
+    .dp-adj-pill--saldo {
+      background: var(--dp-success-bg);
+      border-color: var(--dp-success-border);
+      color: var(--dp-success-text);
+    }
+
+    .dp-adj-pill--discount {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
+
+    .dp-adj-pill--recurring {
+      background: #eef2ff;
+      border-color: #c7d2fe;
+      color: #3730a3;
+    }
+
+    .dp-total-net {
+      font-size: 0.875rem;
+      font-weight: 800;
+      color: var(--dp-text-primary);
+      white-space: nowrap;
+    }
+
+    /* Badges */
+    .dp-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.24rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .dp-badge--success {
+      background: var(--dp-success-bg);
+      border-color: var(--dp-success-border);
+      color: var(--dp-success-text);
+    }
+
+    .dp-badge--danger {
+      background: var(--dp-danger-bg);
+      border-color: var(--dp-danger-border);
+      color: var(--dp-danger-text);
+    }
+
+    .dp-badge--neutral {
+      background: #f1f5f9;
+      border-color: var(--dp-border);
+      color: var(--dp-text-secondary);
+    }
+
+    .dp-badge--info {
+      background: var(--dp-accent-soft);
+      border-color: #c7d2fe;
+      color: var(--dp-accent);
+    }
+
+    .dp-paket-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.6rem;
+      border-radius: 8px;
+      background: var(--dp-accent-soft);
+      border: 1px solid #c7d2fe;
+      color: var(--dp-accent);
+      font-size: 0.74rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Action Icon Buttons */
+    .dp-action-group {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+    }
+
+    .dp-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 1rem;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .dp-icon-btn.disabled,
+    .dp-icon-btn:disabled {
+      opacity: 0.42;
+      pointer-events: none;
+      cursor: not-allowed;
+    }
+
+    .dp-icon-btn--pay {
+      background: var(--dp-success-bg);
+      border-color: var(--dp-success-border);
+      color: var(--dp-success-text);
+    }
+
+    .dp-icon-btn--pay:hover:not(:disabled) {
+      background: #d1fae5;
+      color: var(--dp-success-text);
+    }
+
+    .dp-icon-btn--history {
+      background: var(--dp-bg-subtle);
+      border-color: var(--dp-border-strong);
+      color: var(--dp-text-secondary);
+    }
+
+    .dp-icon-btn--history:hover {
+      background: #e2e8f0;
+      color: var(--dp-text-primary);
+    }
+
+    /* Empty State & Loading Overlay */
+    .dp-empty-box {
+      padding: 3rem 1.5rem;
+      text-align: center;
+    }
+
+    .dp-empty-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: var(--dp-bg-subtle);
+      border: 1px solid var(--dp-border);
+      color: var(--dp-text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .dp-pagination-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding: 0.9rem 1.35rem;
+      background: var(--dp-bg-subtle);
+      border-top: 1px solid var(--dp-border);
+      font-size: 0.78rem;
+      color: var(--dp-text-muted);
+    }
+
+    /* Modals matching data-pendapatan */
+    .dp-modal-dialog {
+      max-width: 560px;
+    }
+
+    .dp-modal-content {
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius-lg);
+      background: #ffffff;
+      box-shadow: 0 24px 48px -16px rgba(15, 23, 42, 0.24);
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100dvh - 2rem);
+    }
+
+    .dp-modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding: 1.15rem 1.35rem;
+      border-bottom: 1px solid var(--dp-border);
+      background: #ffffff;
+      border-radius: var(--dp-radius-lg) var(--dp-radius-lg) 0 0;
+      flex-shrink: 0;
+    }
+
+    .dp-modal-title-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.8rem;
+      min-width: 0;
+    }
+
+    .dp-modal-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: var(--dp-accent-soft);
+      border: 1px solid #c7d2fe;
+      color: var(--dp-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      flex-shrink: 0;
+    }
+
+    .dp-modal-title {
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--dp-text-primary);
+      margin: 0;
+      line-height: 1.3;
+    }
+
+    .dp-modal-subtitle {
+      font-size: 0.78rem;
+      color: var(--dp-text-muted);
+      margin: 0.2rem 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+      line-height: 1.4;
+    }
+
+    .dp-modal-customer {
+      font-weight: 700;
+      color: var(--dp-accent);
+    }
+
+    .dp-modal-close {
+      width: 36px;
+      height: 36px;
+      margin: -2px -4px 0 0;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--dp-text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .dp-modal-close:hover {
+      background: #f1f5f9;
+      border-color: var(--dp-border);
+      color: var(--dp-text-primary);
+    }
+
+    .dp-modal-form {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+
+    .dp-modal-body {
+      padding: 1.2rem 1.35rem;
+      overflow-y: auto;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .dp-modal-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    @media (max-width: 575.98px) {
+      .dp-modal-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-modal-label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--dp-text-secondary);
+      margin-bottom: 0.32rem;
+    }
+
+    .dp-modal-hint {
+      font-size: 0.72rem;
+      color: var(--dp-text-muted);
+      margin-top: 0.25rem;
+    }
+
+    .dp-input--readonly {
+      background: var(--dp-bg-subtle);
+      color: var(--dp-text-secondary);
+    }
+
+    .dp-check-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.45rem;
+    }
+
+    .dp-check-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem;
+    }
+
+    @media (max-width: 575.98px) {
+      .dp-check-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dp-check-tile {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      padding: 0.7rem 0.8rem;
+      border-radius: 10px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-bg-subtle);
+      cursor: pointer;
+      margin: 0;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .dp-check-tile:hover {
+      border-color: #a5b4fc;
+      background: #ffffff;
+    }
+
+    .dp-check-tile:has(input:checked) {
+      border-color: var(--dp-accent);
+      background: var(--dp-accent-soft);
+    }
+
+    .dp-check-tile--zero .dp-check-tile-val {
+      color: var(--dp-text-muted);
+      font-weight: 600;
+    }
+
+    .dp-check-tile-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--dp-text-muted);
+      display: block;
+      line-height: 1.25;
+    }
+
+    .dp-check-tile-val {
       font-size: 0.85rem;
-    }
-  }
-
-  /* DataTables Enhanced Styling */
-  table.dataTable {
-    border-collapse: collapse !important;
-    width: 100% !important;
-  }
-
-  table.dataTable thead th {
-    background: linear-gradient(135deg, #1f2937 0%, #374151 100%) !important;
-    color: white !important;
-    border-bottom: 2px solid #667eea !important;
-  }
-
-  table.dataTable.dtr-inline.collapsed>tbody>tr>td.dtr-control:before,
-  table.dataTable.dtr-inline.collapsed>tbody>tr>th.dtr-control:before {
-    background-color: #667eea;
-  }
-
-  /* DataTable sorting icons */
-  table.dataTable thead .sorting:before,
-  table.dataTable thead .sorting_asc:before,
-  table.dataTable thead .sorting_desc:before,
-  table.dataTable thead .sorting:after,
-  table.dataTable thead .sorting_asc:after,
-  table.dataTable thead .sorting_desc:after {
-    opacity: 0.6;
-  }
-
-  table.dataTable thead .sorting:hover:before,
-  table.dataTable thead .sorting:hover:after {
-    opacity: 1;
-  }
-
-  /* Loading overlay */
-  .loading-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.5);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 9999;
-    backdrop-filter: blur(4px);
-  }
-
-  .loading-spinner {
-    background: white;
-    padding: 2rem;
-    border-radius: 0.75rem;
-    text-align: center;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-  }
-
-  /* Table wrapper for better scrolling */
-  .table-wrapper {
-    position: relative;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* Smooth fade-in animation */
-  @keyframes fadeIn {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
+      font-weight: 700;
+      color: var(--dp-text-primary);
+      display: block;
+      margin-top: 0.12rem;
     }
 
-    to {
-      opacity: 1;
-      transform: translateY(0);
+    .dp-modal-total-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.85rem 1rem;
+      border-radius: 12px;
+      background: var(--dp-accent-soft);
+      border: 1px solid #c7d2fe;
     }
-  }
 
-  .fade-in {
-    animation: fadeIn 0.3s ease-out;
-  }
-</style>
+    .dp-modal-total-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--dp-accent);
+      display: block;
+    }
+
+    .dp-modal-total-sub {
+      font-size: 0.72rem;
+      color: var(--dp-text-muted);
+    }
+
+    .dp-modal-total-right {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+
+    .dp-modal-total-input {
+      width: 165px;
+      border: 0;
+      background: transparent;
+      color: var(--dp-accent);
+      font-size: 1.15rem;
+      font-weight: 800;
+      text-align: right;
+      padding: 0;
+    }
+
+    .dp-modal-total-input:focus {
+      outline: none;
+    }
+
+    .dp-modal-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.55rem;
+      padding: 0.9rem 1.35rem;
+      border-top: 1px solid var(--dp-border);
+      background: var(--dp-bg-subtle);
+      border-radius: 0 0 var(--dp-radius-lg) var(--dp-radius-lg);
+      flex-shrink: 0;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.32);
+      z-index: 9999;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .loading-spinner {
+      background: #ffffff;
+      border: 1px solid var(--dp-border);
+      padding: 1.5rem 2rem;
+      border-radius: var(--dp-radius-md);
+      text-align: center;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+    }
+  </style>
+@endsection
 
 @section('content')
-  <div class="row">
-    <div class="col-sm-12">
-      {{-- Success Message --}}
-      @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-          <i class="bx bx-check-circle me-2"></i>
-          <strong>Berhasil!</strong> {{ session('success') }}
-          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+  @php
+    $allMonths = [
+      '01' => 'Januari', '02' => 'Februari', '03' => 'Maret', '04' => 'April',
+      '05' => 'Mei', '06' => 'Juni', '07' => 'Juli', '08' => 'Agustus',
+      '09' => 'September', '10' => 'Oktober', '11' => 'November', '12' => 'Desember'
+    ];
+  @endphp
+
+  <div class="dp-page">
+    <!-- Page Header Card -->
+    <header class="dp-header-card">
+      <div class="dp-header-main">
+        <div class="dp-header-icon" aria-hidden="true">
+          <i class="bx bx-receipt"></i>
         </div>
-      @endif
-
-      {{-- Error Message --}}
-      @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-          <i class="bx bx-error-circle me-2"></i>
-          <strong>Error!</strong> {{ session('error') }}
-          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-      @endif
-
-      {{-- Validation Errors --}}
-      @if($errors->any())
-        <div class="alert alert-warning alert-dismissible fade show" role="alert">
-          <i class="bx bx-error-alt me-2"></i>
-          <strong>Peringatan!</strong> Terdapat kesalahan input:
-          <ul class="mb-0 mt-2">
-            @foreach($errors->all() as $error)
-              <li>{{ $error }}</li>
-            @endforeach
-          </ul>
-          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-      @endif
-
-      <div class="alert alert-info alert-dismissible fade show" role="alert">
-        <i class="bx bx-info-circle me-2"></i>
-        <strong>Informasi:</strong> Tampilan ini menunjukkan data pelanggan
-        @if($selectedMonth !== 'all' && $selectedYear !== 'all')
-          untuk periode <strong>{{ $selectedMonthName }} {{ $selectedYear }}</strong>
-        @elseif($selectedMonth !== 'all')
-          untuk periode <strong>{{ $selectedMonthName }}</strong>
-        @elseif($selectedYear !== 'all')
-          untuk tahun <strong>{{ $selectedYear }}</strong>
-        @else
-          untuk <strong>semua periode</strong>
-        @endif.
-        Termasuk pelanggan yang sudah dihapus (ditandai dengan strikethrough).
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-      </div>
-
-      <div class="card mb-2">
-        <div class="card-header modern-card-header">
-          <h4 class="card-title fw-bold">Data Pembayaran Pelanggan
+        <div>
+          <nav aria-label="Breadcrumb">
+            <ol class="dp-breadcrumb">
+              <li><a href="{{ route('dashboard') }}">Dashboard</a></li>
+              <li class="dp-breadcrumb-sep" aria-hidden="true">/</li>
+              <li>Agen</li>
+              <li class="dp-breadcrumb-sep" aria-hidden="true">/</li>
+              <li aria-current="page">Data Tagihan Pelanggan</li>
+            </ol>
+          </nav>
+          <h1 class="dp-page-title">
+            Data Pembayaran Pelanggan
             @if($selectedMonth !== 'all' && $selectedYear !== 'all')
-              - Periode {{ $selectedMonthName }} {{ $selectedYear }}
+              - {{ $selectedMonthName }} {{ $selectedYear }}
             @elseif($selectedMonth !== 'all')
-              - Periode {{ $selectedMonthName }}
+              - {{ $selectedMonthName }}
             @elseif($selectedYear !== 'all')
               - Tahun {{ $selectedYear }}
             @else
               - Semua Periode
             @endif
-          </h4>
-          <small class="card-subtitle text-muted">
-            Daftar Pembayaran tagihan
-            @if($selectedMonth !== 'all' && $selectedYear !== 'all')
-              periode {{ strtolower($selectedMonthName) }} {{ $selectedYear }}
-            @elseif($selectedMonth !== 'all')
-              periode {{ strtolower($selectedMonthName) }}
-            @elseif($selectedYear !== 'all')
-              tahun {{ $selectedYear }}
-            @else
-              semua periode
-            @endif
-            (termasuk pelanggan yang dihapus)
-          </small>
+          </h1>
+          <p class="dp-page-subtitle">
+            Kelola tagihan pelanggan di bawah PIC/Agen {{ $users->name ?? '-' }}, pantau potongan diskon, dan kirim konfirmasi pembayaran.
+          </p>
         </div>
       </div>
+    </header>
 
-      <!-- Statistics Cards -->
-      <div class="row mb-4">
-        <div class="col-12 mb-3">
-          <div class="alert alert-primary alert-dismissible fade show" role="alert">
-            <i class="bx bx-info-circle me-2"></i>
-            <strong>Statistik Periode:</strong>
-            Menampilkan data untuk
-            @if($selectedMonth !== 'all' && $selectedYear !== 'all')
-              periode <strong>{{ $selectedMonthName }} {{ $selectedYear }}</strong>
-            @elseif($selectedMonth !== 'all')
-              periode <strong>{{ $selectedMonthName }}</strong>
-            @elseif($selectedYear !== 'all')
-              tahun <strong>{{ $selectedYear }}</strong>
-            @else
-              <strong>semua periode</strong>
-            @endif
-            - Termasuk pelanggan yang sudah dihapus dengan status "Sudah Bayar"
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-          </div>
-        </div>
-        <div class="col-md-4 mb-3">
-          <div class="card border-success statistics-card">
-            <div class="card-body text-center">
-              <div class="d-flex align-items-center justify-content-center mb-2">
-                <div class="avatar avatar-md me-2">
-                  <div class="avatar-initial bg-success rounded">
-                    <i class="bx bx-check-circle text-white"></i>
-                  </div>
-                </div>
-                <div>
-                  <h6 class="card-title mb-0 text-success">Sudah Bayar</h6>
-                  <small class="text-muted" id="stat-paid-count">{{ $statistics['count_paid'] ?? 0 }} Invoice</small>
-                </div>
-              </div>
-              <h4 class="text-success mb-1" id="stat-paid-amount">Rp
-                {{ number_format($statistics['total_paid'] ?? 0, 0, ',', '.') }}
-              </h4>
-              <div class="progress mb-2" style="height: 6px;">
-                <div class="progress-bar bg-success" id="stat-paid-progress" role="progressbar"
-                  style="width: {{ $statistics['percentage_paid'] ?? 0 }}%"
-                  aria-valuenow="{{ $statistics['percentage_paid'] ?? 0 }}" aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-              <small class="text-muted" id="stat-paid-percentage">{{ $statistics['percentage_paid'] ?? 0 }}% dari
-                total</small>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-md-4 mb-3">
-          <div class="card border-danger statistics-card">
-            <div class="card-body text-center">
-              <div class="d-flex align-items-center justify-content-center mb-2">
-                <div class="avatar avatar-md me-2">
-                  <div class="avatar-initial bg-danger rounded">
-                    <i class="bx bx-x-circle text-white"></i>
-                  </div>
-                </div>
-                <div>
-                  <h6 class="card-title mb-0 text-danger">Belum Bayar</h6>
-                  <small class="text-muted" id="stat-unpaid-count">{{ $statistics['count_unpaid'] ?? 0 }} Invoice</small>
-                </div>
-              </div>
-              <h4 class="text-danger mb-1" id="stat-unpaid-amount">Rp
-                {{ number_format($statistics['total_unpaid'] ?? 0, 0, ',', '.') }}
-              </h4>
-              <div class="progress mb-2" style="height: 6px;">
-                <div class="progress-bar bg-danger" id="stat-unpaid-progress" role="progressbar"
-                  style="width: {{ $statistics['percentage_unpaid'] ?? 0 }}%"
-                  aria-valuenow="{{ $statistics['percentage_unpaid'] ?? 0 }}" aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-              <small class="text-muted" id="stat-unpaid-percentage">{{ $statistics['percentage_unpaid'] ?? 0 }}% dari
-                total</small>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-md-4 mb-3">
-          <div class="card border-primary statistics-card">
-            <div class="card-body text-center">
-              <div class="d-flex align-items-center justify-content-center mb-2">
-                <div class="avatar avatar-md me-2">
-                  <div class="avatar-initial bg-primary rounded">
-                    <i class="bx bx-receipt text-white"></i>
-                  </div>
-                </div>
-                <div>
-                  <h6 class="card-title mb-0 text-primary">Total Keseluruhan</h6>
-                  <small class="text-muted" id="stat-total-count">{{ $statistics['count_total'] ?? 0 }} Invoice</small>
-                </div>
-              </div>
-              <h4 class="text-primary mb-1" id="stat-total-amount">Rp
-                {{ number_format($statistics['total_amount'] ?? 0, 0, ',', '.') }}
-              </h4>
-              <div class="progress mb-2" style="height: 6px;">
-                <div class="progress-bar bg-primary" role="progressbar" style="width: 100%" aria-valuenow="100"
-                  aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-              <small class="text-muted">100% dari periode ini</small>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-body">
-          <div class="search-container">
-            <h6 class="mb-3 fw-bold text-dark">
-              <i class="bx bx-search me-2"></i>Filter & Pencarian Data
-              <small class="text-muted fw-normal ms-2" id="filter-info">
-                @if($selectedMonth !== 'all' && $selectedYear !== 'all')
-                  ({{ $invoices->total() }} invoice periode {{ $selectedMonthName }} {{ $selectedYear }})
-                @elseif($selectedMonth !== 'all')
-                  ({{ $invoices->total() }} invoice periode {{ $selectedMonthName }})
-                @elseif($selectedYear !== 'all')
-                  ({{ $invoices->total() }} invoice tahun {{ $selectedYear }})
-                @else
-                  ({{ $invoices->total() }} invoice semua periode)
-                @endif
-              </small>
-            </h6>
-            <div class="row mb-4">
-              <div class="col-lg-4 col-md-12 mb-3">
-                <div class="form-group">
-                  <label class="form-label fw-semibold">
-                    <i class="bx bx-search me-2"></i>Nama Pelanggan
-                  </label>
-                  <div class="input-group">
-                    <span class="input-group-text">
-                      <i class="bx bx-search"></i>
-                    </span>
-                    <input type="text" class="form-control" placeholder="Cari nama, alamat, atau nomor HP..."
-                      aria-label="Cari pelanggan..." id="searchCustomer"
-                      title="Ketik untuk mencari berdasarkan nama, alamat, atau nomor HP">
-                  </div>
-                </div>
-              </div>
-              <div class="col-lg-4 col-md-12 mb-3">
-                <div class="form-group">
-                  <label class="form-label fw-semibold">
-                    <i class="bx bx-filter me-2"></i>Status Tagihan
-                  </label>
-                  <select name="status_tagihan" id="statusTagihan" class="form-select"
-                    title="Filter berdasarkan status pembayaran tagihan">
-                    <option value="" selected>Semua Status</option>
-                    <option value="Belum Bayar">Belum Bayar</option>
-                    <option value="Sudah Bayar">Sudah Bayar</option>
-                  </select>
-                </div>
-              </div>
-              <div class="col-lg-4 col-md-12 mb-3">
-                <div class="form-group">
-                  <label class="form-label fw-semibold">
-                    <i class="bx bx-list-ol me-2"></i>Tampilkan
-                  </label>
-                  <select name="per_page" id="perPage" class="form-select"
-                    title="Jumlah data yang ditampilkan per halaman">
-                    <option value="10" @if($invoices->perPage() == 10) selected @endif>10 data</option>
-                    <option value="25" @if($invoices->perPage() == 25) selected @endif>25 data</option>
-                    <option value="50" @if($invoices->perPage() == 50) selected @endif>50 data</option>
-                    <option value="100" @if($invoices->perPage() == 100) selected @endif>100 data</option>
-                    <option value="all" @if($invoices->perPage() == -1) selected @endif>Semua data</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div class="row mb-3">
-              <div class="col-lg-6 col-md-12 mb-3">
-                <div class="form-group">
-                  <label class="form-label fw-semibold">
-                    <i class="bx bx-calendar me-2"></i>Periode Tahun
-                  </label>
-                  <select name="tahun" id="tahun" class="form-select"
-                    title="Filter berdasarkan tahun jatuh tempo tagihan">
-                    <option value="all">Semua Tahun</option>
-                    @php
-                      $currentYear = date('Y');
-                      $startYear = $currentYear - 5;
-                    @endphp
-                    @for ($year = $currentYear; $year >= $startYear; $year--)
-                      <option value="{{ $year }}" {{ ($selectedYear ?? $currentYear) == $year ? 'selected' : '' }}>
-                        {{ $year }}
-                      </option>
-                    @endfor
-                  </select>
-                </div>
-              </div>
-              <div class="col-lg-6 col-md-12 mb-3">
-                <div class="form-group">
-                  <label class="form-label fw-semibold">
-                    <i class="bx bx-calendar-event me-2"></i>Periode Bulan
-                  </label>
-                  <select name="bulan" id="bulan" class="form-select"
-                    title="Filter berdasarkan bulan jatuh tempo tagihan">
-                    <option value="all">Semua Bulan</option>
-                    @php
-                      $allMonths = [
-                        '01' => 'Januari',
-                        '02' => 'Februari',
-                        '03' => 'Maret',
-                        '04' => 'April',
-                        '05' => 'Mei',
-                        '06' => 'Juni',
-                        '07' => 'Juli',
-                        '08' => 'Agustus',
-                        '09' => 'September',
-                        '10' => 'Oktober',
-                        '11' => 'November',
-                        '12' => 'Desember'
-                      ];
-                    @endphp
-                    @foreach ($allMonths as $monthNum => $monthName)
-                      <option value="{{ $monthNum }}" {{ $selectedMonth == $monthNum ? 'selected' : '' }}
-                        class="{{ isset($availableMonths[$monthNum]) ? 'month-with-data' : 'month-no-data' }}">
-                        @if(isset($availableMonths[$monthNum]))
-                          ● {{ $monthName }}
-                        @else
-                          ○ {{ $monthName }}
-                        @endif
-                      </option>
-                    @endforeach
-                  </select>
-                  <div class="month-indicator mt-2">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap">
-                      <div class="me-3">
-                        <span class="text-success me-1">●</span>
-                        <small class="text-muted">Bulan dengan data</small>
-                      </div>
-                      <div>
-                        <span class="text-muted me-1">○</span>
-                        <small class="text-muted">Bulan tanpa data</small>
-                      </div>
-                    </div>
-                    @if(isset($availableMonths) && count($availableMonths) > 0)
-                      <div class="mt-2 pt-2 border-top">
-                        <small class="text-muted">
-                          <strong>{{ count($availableMonths) }}</strong> bulan tersedia:
-                          {{ implode(', ', array_values($availableMonths)) }}
-                        </small>
-                      </div>
-                    @else
-                      <div class="mt-2 pt-2 border-top">
-                        <small class="text-warning">
-                          <i class="bx bx-warning me-1"></i>
-                          Belum ada data invoice untuk agen ini
-                        </small>
-                      </div>
-                    @endif
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <hr class="my-2 mb-4">
-
-    {{-- Table Controls --}}
-    <div class="table-controls">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div class="controls-left">
-          @php
-            $totalRows = $invoices->total();
-          @endphp
-          <div>
-            <i class="bx bx-data text-primary me-1"></i>
-            <span class="text-muted" id="searchResults">
-              Menampilkan
-              <strong class="text-primary" id="visibleCount">{{ $invoices->count() }}</strong>
-              dari
-              <strong class="text-dark" id="totalCount">{{ $totalRows }}</strong>
-              data
-            </span>
-          </div>
-          <span class="badge bg-info" id="filterIndicator" style="display: none;">
-            <i class="bx bx-filter-alt me-1"></i>Filter Aktif
-          </span>
+    <!-- 3 Symmetrical KPI Summary Cards -->
+    <section class="dp-kpi-grid" aria-label="Ringkasan tagihan pelanggan agen">
+      <div class="dp-kpi-card">
+        <div class="dp-kpi-top">
+          <span class="dp-kpi-label">Sudah Bayar</span>
+          <span class="dp-kpi-icon dp-kpi-icon--emerald" aria-hidden="true"><i class="bx bx-check-circle"></i></span>
         </div>
         <div>
-          <button type="button" class="btn btn-outline-secondary btn-sm" id="resetFilters">
-            <i class="bx bx-refresh me-1"></i>Reset Filter
-          </button>
+          <div class="dp-kpi-value dp-tabular" id="stat-paid-amount">
+            Rp {{ number_format($statistics['total_paid'] ?? 0, 0, ',', '.') }}
+          </div>
+          <div class="dp-kpi-progress">
+            <div class="progress-bar bg-success" id="stat-paid-progress" role="progressbar"
+              style="width: {{ $statistics['percentage_paid'] ?? 0 }}%"
+              aria-valuenow="{{ $statistics['percentage_paid'] ?? 0 }}" aria-valuemin="0" aria-valuemax="100"></div>
+          </div>
+          <div class="dp-kpi-meta">
+            <span id="stat-paid-count">{{ $statistics['count_paid'] ?? 0 }} Invoice</span>
+            <span id="stat-paid-percentage">{{ $statistics['percentage_paid'] ?? 0 }}% dari total</span>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="card">
-      <div class="card-body">
-        <div class="table-wrapper mb-2">
-          <table class="min-w-full bg-white shadow-lg rounded-lg overflow-hidden modern-table" id="customerTable">
-            <thead class="bg-gray-800 text-white text-center font-bold">
-              <tr>
-                <th class="px-4 py-3" style="min-width: 50px;">No</th>
-                <th class="px-4 py-3" style="min-width: 150px;">Nama</th>
-                <th class="px-4 py-3" style="min-width: 200px;">Alamat</th>
-                <th class="px-4 py-3" style="min-width: 120px;">Telp.</th>
-                <th class="px-4 py-3" style="min-width: 120px;">Paket</th>
-                <th class="px-4 py-3" style="min-width: 120px;">Tagihan</th>
-                <th class="px-4 py-3" style="min-width: 130px;">Status Tagihan</th>
-                <th class="px-4 py-3" style="min-width: 120px;">Jatuh Tempo</th>
-                <th class="px-4 py-3" style="min-width: 120px;">Tanggal Bayar</th>
-                <th class="px-4 py-3" style="min-width: 100px;">Aksi</th>
-                <th class="px-4 py-3" style="min-width: 130px;">Status Customer</th>
-                <th class="px-4 py-3" style="min-width: 150px;">Keterangan</th>
-              </tr>
-            </thead>
-            <tbody class="text-center" id="customerTableBody">
-              {{-- Data will be rendered by DataTables --}}
-            </tbody>
-          </table>
+
+      <div class="dp-kpi-card">
+        <div class="dp-kpi-top">
+          <span class="dp-kpi-label">Belum Bayar</span>
+          <span class="dp-kpi-icon dp-kpi-icon--rose" aria-hidden="true"><i class="bx bx-time-five"></i></span>
+        </div>
+        <div>
+          <div class="dp-kpi-value dp-tabular" id="stat-unpaid-amount">
+            Rp {{ number_format($statistics['total_unpaid'] ?? 0, 0, ',', '.') }}
+          </div>
+          <div class="dp-kpi-progress">
+            <div class="progress-bar bg-danger" id="stat-unpaid-progress" role="progressbar"
+              style="width: {{ $statistics['percentage_unpaid'] ?? 0 }}%"
+              aria-valuenow="{{ $statistics['percentage_unpaid'] ?? 0 }}" aria-valuemin="0" aria-valuemax="100"></div>
+          </div>
+          <div class="dp-kpi-meta">
+            <span id="stat-unpaid-count">{{ $statistics['count_unpaid'] ?? 0 }} Invoice</span>
+            <span id="stat-unpaid-percentage">{{ $statistics['percentage_unpaid'] ?? 0 }}% dari total</span>
+          </div>
         </div>
       </div>
-      {{-- Pagination --}}
-      <div id="paginationContainer">
+
+      <div class="dp-kpi-card">
+        <div class="dp-kpi-top">
+          <span class="dp-kpi-label">Total Keseluruhan</span>
+          <span class="dp-kpi-icon dp-kpi-icon--indigo" aria-hidden="true"><i class="bx bx-wallet"></i></span>
+        </div>
+        <div>
+          <div class="dp-kpi-value dp-tabular" id="stat-total-amount">
+            Rp {{ number_format($statistics['total_amount'] ?? 0, 0, ',', '.') }}
+          </div>
+          <div class="dp-kpi-progress">
+            <div class="progress-bar bg-primary" role="progressbar" style="width: 100%" aria-valuenow="100"
+              aria-valuemin="0" aria-valuemax="100"></div>
+          </div>
+          <div class="dp-kpi-meta">
+            <span id="stat-total-count">{{ $statistics['count_total'] ?? 0 }} Invoice</span>
+            <span>Termasuk potongan diskon</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Unified Workspace Card -->
+    <section class="dp-surface-card" aria-label="Filter dan daftar tagihan pelanggan agen">
+      <!-- Filter Section -->
+      <search class="dp-filter-section" aria-label="Filter tagihan pelanggan">
+        <div class="dp-filter-grid">
+          <div class="dp-field dp-col-search">
+            <label for="searchCustomer">Pencarian Pelanggan</label>
+            <div class="dp-search-wrap">
+              <i class="bx bx-search dp-search-icon" aria-hidden="true"></i>
+              <input type="search" id="searchCustomer" class="dp-input dp-input--with-icon"
+                placeholder="Cari nama, alamat, nomor HP, atau paket..." autocomplete="off">
+            </div>
+          </div>
+
+          <div class="dp-field dp-col-status">
+            <label for="statusTagihan">Status Tagihan</label>
+            <select name="status_tagihan" id="statusTagihan" class="dp-select">
+              <option value="" selected>Semua Status</option>
+              <option value="Belum Bayar">Belum Bayar</option>
+              <option value="Sudah Bayar">Sudah Bayar</option>
+            </select>
+          </div>
+
+          <div class="dp-field dp-col-bulan">
+            <label for="bulan">Bulan</label>
+            <select name="bulan" id="bulan" class="dp-select">
+              <option value="all">Semua Bulan</option>
+              @foreach ($allMonths as $monthNum => $monthName)
+                <option value="{{ $monthNum }}" {{ $selectedMonth == $monthNum ? 'selected' : '' }}>
+                  {{ isset($availableMonths[$monthNum]) ? '● ' . $monthName : '○ ' . $monthName }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="dp-field dp-col-tahun">
+            <label for="tahun">Tahun</label>
+            <select name="tahun" id="tahun" class="dp-select">
+              <option value="all">Semua Tahun</option>
+              @php
+                $currentYear = date('Y');
+                $startYear = $currentYear - 5;
+              @endphp
+              @for ($year = $currentYear; $year >= $startYear; $year--)
+                <option value="{{ $year }}" {{ ($selectedYear ?? $currentYear) == $year ? 'selected' : '' }}>
+                  {{ $year }}
+                </option>
+              @endfor
+            </select>
+          </div>
+
+          <div class="dp-field dp-col-reset">
+            <button type="button" id="resetFilters" class="dp-btn dp-btn--secondary" title="Kembalikan filter awal">
+              <i class="bx bx-rotate-left" aria-hidden="true"></i>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="dp-search-hint">
+          <div>
+            <i class="bx bx-info-circle me-1 text-primary" aria-hidden="true"></i>
+            @if(isset($availableMonths) && count($availableMonths) > 0)
+              <span><strong>{{ count($availableMonths) }}</strong> bulan tersedia: {{ implode(', ', array_values($availableMonths)) }}</span>
+            @else
+              <span>Belum ada data invoice untuk agen ini.</span>
+            @endif
+          </div>
+          <span class="dp-estimasi-chip dp-tabular" id="searchResults">
+            Menampilkan&nbsp;<strong id="visibleCount">{{ $invoices->count() }}</strong>&nbsp;dari&nbsp;<strong id="totalCount">{{ $invoices->total() }}</strong>&nbsp;data
+          </span>
+        </div>
+      </search>
+
+      <!-- Table Header -->
+      <div class="dp-table-header">
+        <div class="dp-table-title-group">
+          <h2 class="dp-table-title">Daftar Invoice Pelanggan</h2>
+          <span class="dp-badge dp-badge--info" id="filter-info">
+            @if($selectedMonth !== 'all' && $selectedYear !== 'all')
+              {{ $selectedMonthName }} {{ $selectedYear }}
+            @elseif($selectedMonth !== 'all')
+              {{ $selectedMonthName }}
+            @elseif($selectedYear !== 'all')
+              Tahun {{ $selectedYear }}
+            @else
+              Semua Periode
+            @endif
+          </span>
+        </div>
+
+        <div class="dp-entries-wrap">
+          <label for="perPage" class="mb-0">Tampilkan</label>
+          <select name="per_page" id="perPage" class="dp-entries-select">
+            <option value="10" @if($invoices->perPage() == 10) selected @endif>10 data</option>
+            <option value="25" @if($invoices->perPage() == 25) selected @endif>25 data</option>
+            <option value="50" @if($invoices->perPage() == 50) selected @endif>50 data</option>
+            <option value="100" @if($invoices->perPage() == 100) selected @endif>100 data</option>
+            <option value="all" @if($invoices->perPage() == -1) selected @endif>Semua data</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="dp-table-wrapper">
+        <table class="dp-table" id="customerTable">
+          <thead>
+            <tr>
+              <th class="dp-align-center" style="width: 54px;">No</th>
+              <th>Pelanggan</th>
+              <th>No. HP</th>
+              <th>Paket</th>
+              <th class="dp-align-end">Total Tagihan</th>
+              <th class="dp-align-center">Status</th>
+              <th class="dp-align-center">Jatuh Tempo</th>
+              <th class="dp-align-center">Tanggal Bayar</th>
+              <th class="dp-align-center">Aksi</th>
+              <th class="dp-align-center">Customer</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="customerTableBody">
+            @include('agen.partials.customer-table-rows', ['invoices' => $invoices, 'is_ajax' => true])
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      <div id="paginationContainer" class="dp-pagination-bar">
         @if($invoices->hasPages())
           {{ $invoices->links('vendor.pagination.datatable') }}
+        @else
+          <span>Menampilkan seluruh data pada halaman ini</span>
         @endif
       </div>
-    </div>
+    </section>
   </div>
 
   {{-- Container for modals loaded via AJAX --}}
@@ -1001,21 +1271,16 @@
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">Loading...</span>
       </div>
-      <p class="mt-2">Memuat data...</p>
+      <p class="mt-2 mb-0 small text-muted">Memuat data...</p>
     </div>
   </div>
-  {{-- DataTables JS (jQuery is already loaded by the layout) --}}
-  <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
-  <script src="https://cdn.datatables.net/responsive/3.0.3/js/dataTables.responsive.min.js"></script>
+@endsection
 
-  {{-- DataTables --}}
-
+@section('page-script')
   <script>
-    // Ensure jQuery and DataTables are loaded
     (function () {
       'use strict';
 
-      // Configuration
       const config = {
         searchRoute: "{{ route('data-pelanggan-agen-search') }}",
         selectedMonth: '{{ $selectedMonth }}',
@@ -1024,21 +1289,12 @@
       };
 
       let searchTimeout;
-      let dataTable = null;
 
-      // Initialize when document is ready
       $(document).ready(function () {
-        console.log('Document ready - jQuery version:', $.fn.jquery);
-        console.log('DataTables available:', typeof $.fn.DataTable !== 'undefined');
-
-        // Initialize filters
         initializeFilters();
-
-        // Load initial data
-        loadInitialData();
-
-        // Setup event listeners
         setupEventListeners();
+        setupPaginationLinks();
+        initializeTooltips();
       });
 
       function initializeFilters() {
@@ -1047,33 +1303,24 @@
         $('#perPage').val(config.initialPerPage);
       }
 
-      function loadInitialData() {
-        // Use current month and year as default
-        fetchData(1, '', config.selectedMonth, config.initialPerPage, '', config.selectedYear);
-      }
-
       function setupEventListeners() {
-        // Search input with debounce
         $('#searchCustomer').on('input', function () {
           clearTimeout(searchTimeout);
           searchTimeout = setTimeout(() => {
             fetchData(1, $(this).val(), $('#bulan').val(), $('#perPage').val(), $('#statusTagihan').val(), $('#tahun').val());
-          }, 500);
+          }, 400);
         });
 
-        // Filter changes
         $('#bulan, #tahun, #statusTagihan, #perPage').on('change', function () {
           fetchData(1, $('#searchCustomer').val(), $('#bulan').val(), $('#perPage').val(), $('#statusTagihan').val(), $('#tahun').val());
         });
 
-        // Reset filters
         $('#resetFilters').on('click', function () {
           resetFilters();
         });
       }
 
       function fetchData(page = 1, search = '', month = '', perPage = '10', status = '', year = '') {
-        // Show loading
         showLoading(true);
 
         const url = new URL(config.searchRoute);
@@ -1081,11 +1328,7 @@
         if (search) url.searchParams.append('search', search);
         if (month) url.searchParams.append('month', month);
         if (year) url.searchParams.append('year', year);
-        if (perPage === 'all') {
-          url.searchParams.append('per_page', '10000');
-        } else {
-          url.searchParams.append('per_page', perPage);
-        }
+        url.searchParams.append('per_page', perPage === 'all' ? '10000' : perPage);
         if (status) url.searchParams.append('status', status);
 
         fetch(url, {
@@ -1103,7 +1346,7 @@
             updateTableContent(data);
             updateStatistics(data.statistics);
             updateCounts(data.visible_count, data.total_count);
-            initializeDataTable(perPage);
+            initializeTooltips();
             showLoading(false);
           })
           .catch(error => {
@@ -1114,53 +1357,34 @@
       }
 
       function updateTableContent(data) {
-        // Batch DOM updates using requestAnimationFrame for better performance
-        requestAnimationFrame(() => {
-          // Update table body
-          $('#customerTableBody').html(data.table_html);
+        $('#customerTableBody').html(data.table_html);
+        $('#modal-container').html(data.modals_html);
 
-          // Update modals
-          $('#modal-container').html(data.modals_html);
+        if (data.selected_month_name || data.selected_year) {
+          $('#filter-info').text(`${data.selected_month_name || ''} ${data.selected_year || ''}`.trim());
+        }
 
-          // Update dropdowns to match current filter state
-          if (data.selected_year) {
-            const yearValue = data.selected_year === 'Semua Tahun' ? 'all' : data.selected_year;
-            $('#tahun').val(yearValue);
-          }
-          if (data.selected_month_name) {
-            const monthMap = {
-              'Januari': '01', 'Februari': '02', 'Maret': '03', 'April': '04',
-              'Mei': '05', 'Juni': '06', 'Juli': '07', 'Agustus': '08',
-              'September': '09', 'Oktober': '10', 'November': '11', 'Desember': '12'
-            };
-            const monthValue = data.selected_month_name === 'Semua Periode' ? 'all' : monthMap[data.selected_month_name];
-            if (monthValue) $('#bulan').val(monthValue);
-          }
-
-          // Update pagination if available
-          if (data.pagination_html) {
-            $('#paginationContainer').html(data.pagination_html);
-            setupPaginationLinks();
-          }
-        });
+        if (data.pagination_html) {
+          $('#paginationContainer').html(data.pagination_html);
+          setupPaginationLinks();
+        } else {
+          $('#paginationContainer').html('<span>Menampilkan seluruh data pada halaman ini</span>');
+        }
       }
 
       function updateStatistics(stats) {
         if (!stats) return;
 
-        // Update paid statistics
         $('#stat-paid-count').text(stats.count_paid + ' Invoice');
         $('#stat-paid-amount').text('Rp ' + formatNumber(stats.total_paid || 0));
         $('#stat-paid-progress').css('width', stats.percentage_paid + '%');
         $('#stat-paid-percentage').text(stats.percentage_paid + '% dari total');
 
-        // Update unpaid statistics
         $('#stat-unpaid-count').text(stats.count_unpaid + ' Invoice');
         $('#stat-unpaid-amount').text('Rp ' + formatNumber(stats.total_unpaid || 0));
         $('#stat-unpaid-progress').css('width', stats.percentage_unpaid + '%');
         $('#stat-unpaid-percentage').text(stats.percentage_unpaid + '% dari total');
 
-        // Update total statistics
         $('#stat-total-count').text(stats.count_total + ' Invoice');
         $('#stat-total-amount').text('Rp ' + formatNumber(stats.total_amount || 0));
       }
@@ -1168,61 +1392,6 @@
       function updateCounts(visible, total) {
         $('#visibleCount').text(visible);
         $('#totalCount').text(total);
-      }
-
-      function initializeDataTable(perPage) {
-        // Check if DataTables is available
-        if (typeof $.fn.DataTable === 'undefined') {
-          console.warn('DataTables library not loaded. Table will work without DataTables features.');
-          initializeTooltips();
-          return;
-        }
-
-        // Only initialize once, then just refresh data
-        if (dataTable === null) {
-          try {
-            dataTable = $('#customerTable').DataTable({
-              responsive: true,
-              paging: false, // Server-side pagination
-              searching: false, // Server-side search
-              info: false, // Custom info display
-              ordering: true, // Enable sorting
-              order: [[7, 'desc']], // Default sort by Jatuh Tempo
-              columnDefs: [
-                { orderable: false, targets: [0, 9, 10, 11] }, // Disable sorting on No, Aksi, Status Customer, Keterangan
-                { className: 'text-center', targets: '_all' }
-              ],
-              language: {
-                emptyTable: "Tidak ada data yang tersedia",
-                zeroRecords: "Tidak ditemukan data yang sesuai",
-                loadingRecords: "Memuat data...",
-                processing: "Memproses..."
-              },
-              drawCallback: function () {
-                initializeTooltips();
-                // Add fade-in animation to rows
-                $('#customerTableBody tr').addClass('fade-in');
-              },
-              autoWidth: false,
-              scrollX: true,
-              scrollCollapse: true
-            });
-
-            console.log('✅ DataTable initialized successfully');
-          } catch (error) {
-            console.error('❌ Error initializing DataTable:', error);
-            console.warn('Continuing without DataTables features...');
-            initializeTooltips();
-          }
-        } else {
-          // Just redraw existing DataTable with new data
-          try {
-            dataTable.draw(false); // false = stay on current page
-            console.log('✅ DataTable refreshed');
-          } catch (error) {
-            console.warn('⚠️ Error refreshing DataTable:', error);
-          }
-        }
       }
 
       function initializeTooltips() {
@@ -1233,7 +1402,6 @@
       }
 
       function resetFilters() {
-        // Get current month and year
         const currentDate = new Date();
         const currentMonth = String(currentDate.getMonth() + 1).padStart(2, '0');
         const currentYear = String(currentDate.getFullYear());
@@ -1249,18 +1417,20 @@
 
       function showLoading(show) {
         if (show) {
-          $('#loadingOverlay').fadeIn(200);
+          $('#loadingOverlay').fadeIn(150);
         } else {
-          $('#loadingOverlay').fadeOut(200);
+          $('#loadingOverlay').fadeOut(150);
         }
       }
 
       function showError() {
         $('#customerTableBody').html(
-          '<tr><td colspan="12" class="text-center py-5 text-danger">' +
-          '<i class="bx bx-error-circle bx-lg mb-2"></i><br>' +
-          'Gagal memuat data. Silakan coba lagi.' +
-          '</td></tr>'
+          '<tr><td colspan="11">' +
+          '<div class="dp-empty-box text-danger">' +
+          '<div class="dp-empty-icon"><i class="bx bx-error-circle"></i></div>' +
+          '<div class="fw-bold mb-1">Gagal memuat data</div>' +
+          '<div class="dp-subtext">Silakan muat ulang halaman atau coba beberapa saat lagi.</div>' +
+          '</div></td></tr>'
         );
       }
 
@@ -1269,18 +1439,15 @@
       }
 
       function setupPaginationLinks() {
-        // Handle pagination link clicks
         $('#paginationContainer').off('click', 'a.page-link').on('click', 'a.page-link', function (e) {
           e.preventDefault();
 
           const url = $(this).attr('href');
           if (!url || url === '#') return;
 
-          // Extract page number from URL
           const urlParams = new URLSearchParams(url.split('?')[1]);
           const page = urlParams.get('page') || 1;
 
-          // Fetch data for the selected page
           fetchData(
             page,
             $('#searchCustomer').val(),
@@ -1290,14 +1457,12 @@
             $('#tahun').val()
           );
 
-          // Scroll to top of table
           $('html, body').animate({
             scrollTop: $('#customerTable').offset().top - 100
           }, 300);
         });
       }
 
-      // Make functions available globally if needed
       window.DataPelangganAgen = {
         fetchData: fetchData,
         resetFilters: resetFilters
@@ -1306,11 +1471,9 @@
   </script>
 
   <script>
-    // Payment form handling
     (function () {
       'use strict';
 
-      // Format Rupiah
       window.formatRupiah = function (el, id) {
         let angka = el.value.replace(/[^0-9]/g, '');
         let number = parseInt(angka, 10) || 0;
@@ -1331,43 +1494,20 @@
         }
       };
 
-      // Setup payment forms on document ready
-      document.addEventListener('DOMContentLoaded', function () {
-        setupPaymentForms();
+      document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!form.matches('form[action*="/request/pembayaran/agen/"]')) return;
+
+        const submitButton = form.querySelector('button[type="submit"]');
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.innerHTML = '<i class="bx bx-loader-alt bx-spin me-1"></i>Mengirim...';
+        }
       });
-
-      // Re-setup when modal content changes
-      $(document).on('shown.bs.modal', '.modal', function () {
-        setupPaymentForms();
-      });
-
-      function setupPaymentForms() {
-        const paymentForms = document.querySelectorAll('form[action*="/request/pembayaran/agen/"]');
-
-        paymentForms.forEach(function (form) {
-          // Remove existing listeners to prevent duplicates
-          const newForm = form.cloneNode(true);
-          form.parentNode.replaceChild(newForm, form);
-
-          newForm.addEventListener('submit', function (e) {
-            const submitButton = this.querySelector('button[type="submit"]');
-            if (submitButton) {
-              submitButton.disabled = true;
-              submitButton.innerHTML = '<i class="bx bx-loader-alt bx-spin me-1"></i>Mengirim...';
-
-              setTimeout(() => {
-                submitButton.disabled = false;
-                submitButton.innerHTML = '<i class="bx bx-send me-1"></i>Kirim Request';
-              }, 10000);
-            }
-          });
-        });
-      }
     })();
   </script>
 
   <script>
-    // Payment modal calculation with event delegation
     (function () {
       'use strict';
 
@@ -1378,27 +1518,23 @@
       function recalcTotal(invoiceId) {
         let total = 0;
 
-        // Sum checked components
         document.querySelectorAll(`#konfirmasiPembayaran${invoiceId} .pilihan:checked:not([data-type="saldo"])`).forEach(function (item) {
           const amount = parseInt(item.getAttribute("data-amount")) || 0;
           total += amount;
         });
 
-        // Subtract saldo if checked
         const saldoCb = document.querySelector(`#konfirmasiPembayaran${invoiceId} .pilihan[data-type="saldo"]`);
         if (saldoCb && saldoCb.checked) {
           const saldoAmount = parseInt(saldoCb.getAttribute("data-amount")) || parseInt(saldoCb.value) || 0;
           total = Math.max(total - saldoAmount, 0);
         }
 
-        // Update total display
         const totalInput = document.getElementById("total" + invoiceId);
         if (totalInput) {
           totalInput.value = toRupiah(total);
         }
       }
 
-      // Event delegation for checkbox changes
       document.addEventListener('change', function (event) {
         if (event.target.matches('.pilihan')) {
           const invoiceId = event.target.getAttribute('data-id');
@@ -1408,7 +1544,6 @@
         }
       });
 
-      // Make function globally available
       window.recalcTotal = recalcTotal;
     })();
   </script>

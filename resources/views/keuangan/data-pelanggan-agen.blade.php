@@ -172,6 +172,23 @@
             margin-bottom: 1rem;
         }
     }
+
+    .dp-adj-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.12rem 0.45rem;
+        border-radius: 6px;
+        font-size: 0.69rem;
+        font-weight: 700;
+        line-height: 1.25;
+        border: 1px solid transparent;
+    }
+
+    .dp-adj-pill--discount {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #065f46;
+    }
 </style>
 
 @section('content')
